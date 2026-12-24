@@ -19,17 +19,15 @@ public sealed partial class Poe2Live
     public List<RitualReward> ReadRitualRewards(nint inGameState, float winW, float winH)
         => ReadRitual(inGameState, winW, winH) is { } v ? new(v.Rewards) : new();
 
-    /// <summary>Read the Favours window (null when closed). It is the visible UiRoot child that holds the hourglass button, which the
-    /// game names; the buttons and texts are found by name and content, never by a child index. World thread.</summary>
+    /// <summary>Read the Favours window (null when closed). It is the visible window that holds the hourglass button, which the
+    /// game names, or in controller mode the one that holds the priced tiles; the buttons and texts are found by name and content, never by a child index. World thread.</summary>
     public RitualView? ReadRitual(nint inGameState, float winW, float winH)
     {
-        if (!UiVisible(_ritualWindow) || NamedChild(_ritualWindow, Poe2.Ritual.DeferButton) == 0)
+        var controller = _ui.Resolve(inGameState).Controller;
+        bool IsWindow(nint el) => NamedChild(el, Poe2.Ritual.DeferButton) != 0 || (controller && HoldsPricedTiles(el));
+        if (!UiVisible(_ritualWindow) || !IsWindow(_ritualWindow))
         {
-            _ritualWindow = 0;
-            var root = Ptr(inGameState + Poe2.InGameState.UiRoot);
-            if (root == 0 || !ChildSpan(root, out var rf, out var rn)) return null;
-            for (long i = 0; i < rn && _ritualWindow == 0; i++)
-                if (Ptr(rf + (nint)(i * 8)) is var el && UiVisible(el) && NamedChild(el, Poe2.Ritual.DeferButton) != 0) _ritualWindow = el;
+            _ritualWindow = _ui.FindPanel("ritual", inGameState, IsWindow);
             if (_ritualWindow == 0) return null;
         }
         var window = _ritualWindow;
@@ -73,6 +71,29 @@ public sealed partial class Poe2Live
                 rewards.Add(new RitualReward(rarity, art, name, identified, x, y, w, h, Math.Max(1, stack), cost, full, deferred));
             }
         return new RitualView(rewards, tribute, rerolls, deferring > 0, Rect(window), Rect(dice), Rect(NamedChild(window, Poe2.Ritual.DeferButton)), Rect(NamedChild(window, Poe2.Ritual.KingButton)));
+    }
+
+    /// <summary>Whether a visible direct child is a reward grid: two or more items, every one with a tribute cost (no other window has them).</summary>
+    private bool HoldsPricedTiles(nint window)
+    {
+        if (!ChildSpan(window, out var f, out var n) || n > 64) return false;
+        for (long i = 0; i < n; i++)
+        {
+            var grid = Ptr(f + (nint)(i * 8));
+            if (!UiVisible(grid) || !ChildSpan(grid, out var gf, out var gn) || gn > 64) continue;
+            int items = 0, priced = 0;
+            for (long k = 0; k < gn; k++)
+            {
+                var tile = Ptr(gf + (nint)(k * 8));
+                if (TileItem(tile) == 0) continue;
+                items++;
+                if (Ptr(tile + Poe2.Ritual.TileCost) is var c && c != 0
+                    && _reader.TryReadStruct<ushort>(c + Poe2.Ritual.CostNow, out var now) && _reader.TryReadStruct<ushort>(c + Poe2.Ritual.CostFull, out var full)
+                    && (now == Poe2.Ritual.CostDeferred || (now > 0 && now <= full))) priced++;
+            }
+            if (items >= 2 && priced == items) return true;
+        }
+        return false;
     }
 
     /// <summary>The visible direct child with this element name, or 0.</summary>

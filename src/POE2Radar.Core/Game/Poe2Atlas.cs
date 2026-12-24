@@ -37,7 +37,9 @@ public sealed class Poe2Atlas
     private const int Stride = 0x18;
     private static readonly byte[] MapPrefix = { 0x4D, 0x00, 0x61, 0x00, 0x70, 0x00 }; // "Map" UTF-16LE
 
-    public Poe2Atlas(MemoryReader reader) => _reader = reader;
+    private readonly GameUi _ui;
+
+    public Poe2Atlas(MemoryReader reader) { _reader = reader; _ui = new GameUi(reader); }
 
     /// <summary>One map archetype: its internal code ("MapSteppe"), display name ("Steppe"), an id
     /// (tracks roughly with tier/level), and the address of its parsed runtime object.</summary>
@@ -356,13 +358,13 @@ public sealed class Poe2Atlas
     /// <summary>Whether the Endgame canvas is visible, as opposed to another World tab.</summary>
     public bool IsAtlasOpen(nint inGameState)
     {
-        var canvas = EndgameCanvas(Ptr(inGameState + Poe2.InGameState.UiRoot));
+        var canvas = EndgameCanvas(inGameState);
         return canvas != 0 && HierarchicallyVisible(canvas);
     }
 
     public bool IsWorldOpen(nint inGameState)
     {
-        var panel = WorldPanel(Ptr(inGameState + Poe2.InGameState.UiRoot));
+        var panel = WorldPanel(inGameState);
         return panel != 0 && HierarchicallyVisible(panel);
     }
 
@@ -373,8 +375,7 @@ public sealed class Poe2Atlas
     public List<AtlasNodeLive> ReadNodes(nint inGameState)
     {
         var nodes = new List<AtlasNodeLive>();
-        var uiRoot = Ptr(inGameState + Poe2.InGameState.UiRoot);
-        if (uiRoot == 0) return nodes;
+        if (_ui.Resolve(inGameState).Root == 0) return nodes;
 
         lock (_nodeLock) // called from both the tick thread (BuildAtlasMarks) and the API thread (AtlasJson)
         {
@@ -402,7 +403,7 @@ public sealed class Poe2Atlas
                 }
             }
 
-            var canvas = EndgameCanvas(uiRoot);
+            var canvas = EndgameCanvas(inGameState);
             if (canvas == 0 || !HierarchicallyVisible(canvas)) return nodes;
 
             // Limit discovery retries while the panel is loading.
@@ -1149,9 +1150,13 @@ public sealed class Poe2Atlas
     // around the committed index when the cached one stops matching.
     private int _worldPanelIndex = Poe2.AtlasPanel.UiRootChildIndex;
 
-    private nint WorldPanel(nint uiRoot)
+    private nint WorldPanel(nint inGameState)
     {
+        var ui = _ui.Resolve(inGameState);
+        var uiRoot = ui.Root;
         if (uiRoot == 0) return 0;
+        // Same nesting as with mouse and keyboard: [World panel][MapView][canvas].
+        if (ui.Controller) return Ptr(Ptr(ControllerCanvas(inGameState) + Poe2.UiElement.Parent) + Poe2.UiElement.Parent);
         var p = ChildAt(uiRoot, _worldPanelIndex);
         if (p != 0 && HasEndgamePath(p)) return p;
         for (var d = 0; d <= Poe2.AtlasPanel.UiRootChildSearch; d++)
@@ -1167,11 +1172,46 @@ public sealed class Poe2Atlas
     private bool HasEndgamePath(nint panel) =>
         ChildAt(ChildAt(panel, Poe2.AtlasPanel.MapViewChildIndex), Poe2.AtlasPanel.EndgameCanvasChildIndex) != 0;
 
-    private nint EndgameCanvas(nint uiRoot)
+    private nint EndgameCanvas(nint inGameState)
     {
-        var world = WorldPanel(uiRoot);
+        if (_ui.Resolve(inGameState).Controller) return ControllerCanvas(inGameState);
+        var world = WorldPanel(inGameState);
         var mapView = ChildAt(world, Poe2.AtlasPanel.MapViewChildIndex);
         return ChildAt(mapView, Poe2.AtlasPanel.EndgameCanvasChildIndex);
+    }
+
+    private nint _controllerCanvas;
+
+    /// <summary>The Endgame canvas of the controller's UI, found by what it holds: neither its depth nor its child index is known to be
+    /// stable. It keeps the last one found while that is still alive, so a closed Atlas reads as closed and not as missing.</summary>
+    private nint ControllerCanvas(nint inGameState)
+    {
+        var known = Volatile.Read(ref _controllerCanvas);
+        if (known != 0 && Ptr(known + Poe2.UiElement.Self) != known) known = 0;
+        if (known == 0 || !HierarchicallyVisible(known))
+            if (_ui.FindPanel("atlas", inGameState, HoldsAtlasNodes) is var found && found != 0) known = found;
+        Volatile.Write(ref _controllerCanvas, known);
+        return known;
+    }
+
+    /// <summary>Whether the element's children are atlas nodes: dozens of them, each with a map coordinate of its own.</summary>
+    private bool HoldsAtlasNodes(nint el)
+    {
+        var first = Ptr(el + Poe2.UiElement.Children);
+        if (first == 0 || !_reader.TryReadStruct<nint>(el + Poe2.UiElement.ChildrenEnd, out var last)) return false;
+        var n = ((long)last - (long)first) / 8;
+        if (n is < 50 or > 20000) return false;
+        const int samples = 64;
+        var coords = new HashSet<(int, int)>();
+        for (var i = 0; i < samples; i++)
+        {
+            var node = Ptr(first + (nint)(i * n / samples * 8));
+            if (node == 0 || Ptr(node + Poe2.AtlasNode.WorldArea) == 0
+                || !_reader.TryReadStruct<int>(node + Poe2.AtlasNode.GridPos, out var x) || !_reader.TryReadStruct<int>(node + Poe2.AtlasNode.GridPos + 4, out var y)
+                || x is < -512 or > 512 || y is < -512 or > 512) continue;
+            coords.Add((x, y));
+        }
+        return coords.Count >= samples / 4;
     }
 
     private nint ChildAt(nint element, int index)

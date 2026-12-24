@@ -35,11 +35,7 @@ public sealed partial class Poe2Live
     {
         if (!UiVisible(_templePanel) || !IsTemplePanel(_templePanel))
         {
-            _templePanel = 0;
-            var root = Ptr(inGameState + Poe2.InGameState.UiRoot);
-            if (root == 0 || !ChildSpan(root, out var f, out var n)) return null;
-            for (var i = 0; i < n && _templePanel == 0; i++)
-                if (Ptr(f + i * 8) is var el && UiVisible(el) && IsTemplePanel(el)) _templePanel = el;
+            _templePanel = _ui.FindPanel("temple", inGameState, IsTemplePanel);
             if (_templePanel == 0) return null;
         }
         var panel = _templePanel;

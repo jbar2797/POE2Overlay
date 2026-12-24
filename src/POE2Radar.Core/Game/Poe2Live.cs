@@ -14,6 +14,7 @@ public sealed partial class Poe2Live
 {
     private readonly MemoryReader _reader;
     private readonly nint _gameStateSlot;
+    private readonly GameUi _ui;
 
     // Per-entity frozen data, keyed by entity object address (stable within an area).
     private readonly Dictionary<nint, nint> _renderAddr = new();   // entity → Render component
@@ -53,7 +54,11 @@ public sealed partial class Poe2Live
     {
         _reader = reader;
         _gameStateSlot = gameStateSlot;
+        _ui = new GameUi(reader);
     }
+
+    /// <summary>Whether the game is showing its controller interface.</summary>
+    public bool ControllerMode(nint inGameState) => _ui.Resolve(inGameState).Controller;
 
     public enum EntityCategory { Player, Monster, Npc, Chest, Transition, Object, Other }
 
@@ -1315,6 +1320,7 @@ public sealed partial class Poe2Live
     private readonly HashSet<nint> _everHidden = new();  // elements observed with visible-bit clear
     private readonly HashSet<nint> _everVisible = new(); // elements observed with visible-bit set
     private nint _mapCacheKey = -1;
+    private nint _mapCacheRoot;
 
     /// <summary>
     /// The map elements are discovered once per area. The map is open when an element that has been
@@ -1323,9 +1329,11 @@ public sealed partial class Poe2Live
     /// </summary>
     public MapUi ReadMap(nint inGameState, nint areaInstance)
     {
-        if (areaInstance != _mapCacheKey)
+        var root = _ui.Resolve(inGameState).Root;
+        if (areaInstance != _mapCacheKey || root != _mapCacheRoot)
         {
             _mapCacheKey = areaInstance;
+            _mapCacheRoot = root;
             _mapEls.Clear();
             _everHidden.Clear();
             _everVisible.Clear();
@@ -1371,15 +1379,16 @@ public sealed partial class Poe2Live
 
     private void DiscoverMapElements(nint inGameState)
     {
-        MapRootOffset = Poe2.InGameState.UiRoot;
-        ScanMapTree(Ptr(inGameState + MapRootOffset), 30000);
+        var ui = _ui.Resolve(inGameState);
+        MapRootOffset = ui.Controller ? Poe2.InGameState.ControllerUiRoot : Poe2.InGameState.UiRoot;
+        ScanMapTree(ui.Root, 30000);
         if (_mapEls.Count != 0) return;
 
         // Nearby in-game UI interfaces. A self pointer plus two map elements in
         // the same subtree guards against mistaking unrelated UI for the map.
         for (var offset = 0x2C0; offset <= 0x360; offset += 8)
         {
-            if (offset == Poe2.InGameState.UiRoot) continue;
+            if (offset == MapRootOffset) continue;
             var root = Ptr(inGameState + offset);
             if (root == 0 || Ptr(root + Poe2.UiElement.Self) != root) continue;
             ScanMapTree(root, 3000);
@@ -1620,7 +1629,7 @@ public sealed partial class Poe2Live
     /// overlay-client pixels (TryUiElementRect space).</summary>
     public HoveredItem? ReadHoveredItem(nint inGameState, float winW, float winH, float curX, float curY, int maxNodes = 40000)
     {
-        var uiRoot = Ptr(inGameState + Poe2.InGameState.UiRoot);
+        var uiRoot = _ui.Resolve(inGameState).Root;
         if (uiRoot == 0) return null;
         const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
 
@@ -1682,8 +1691,17 @@ public sealed partial class Poe2Live
     /// can't be matched (not in game / layout changed). See <see cref="Poe2Offsets.GroundLabels"/>.</summary>
     public nint ResolveGroundLabelContainer(nint inGameState)
     {
-        var gameUi = Ptr(inGameState + Poe2.InGameState.UiRoot);
-        return gameUi == 0 ? 0 : WalkGroundLabels(gameUi, 0);
+        var controller = _ui.Resolve(inGameState).Controller;
+        // Starting from any depth, the flags alone could match another window: with a controller the container must show text.
+        return _ui.Find("ground labels", inGameState, host => WalkGroundLabels(host, 0) is var c && (!controller || ShowsText(c)) ? c : 0);
+    }
+
+    private bool ShowsText(nint el)
+    {
+        if (el == 0 || !ChildSpan(el, out var first, out var n)) return false;
+        for (long i = 0; i < n; i++)
+            if (Ptr(first + (nint)(i * 8)) is var c && UiVisible(c) && ReadStdWString(c + Poe2.UiElement.Text).Length >= 2) return true;
+        return false;
     }
 
     private nint WalkGroundLabels(nint parent, int step)
@@ -1878,7 +1896,7 @@ public sealed partial class Poe2Live
     public ExpeditionUiScan ScanExpeditionUi(nint inGameState, bool wantTexts)
     {
         var texts = new List<string>();
-        var uiRoot = Ptr(inGameState + Poe2.InGameState.UiRoot);
+        var uiRoot = _ui.Resolve(inGameState).Root;
         if (uiRoot == 0) return new ExpeditionUiScan(0, texts);
         const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
         nint hud = 0;

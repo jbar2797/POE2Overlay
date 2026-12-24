@@ -22,13 +22,14 @@ namespace POE2Radar.Core.Game;
 public sealed class Poe2Runeforge
 {
     private readonly MemoryReader _reader;
+    private readonly GameUi _ui;
 
     private nint _panel;                 // cached recipes-container (0 = not resolved / panel closed)
     private nint _viewport;              // cached scrollable viewport element (holds the scroll offset)
     private DateTime _nextResolveUtc = DateTime.MinValue;
     private const int ResolveThrottleMs = 120; // the fingerprint walk is cheap, but no need every frame
 
-    public Poe2Runeforge(MemoryReader reader) => _reader = reader;
+    public Poe2Runeforge(MemoryReader reader) { _reader = reader; _ui = new GameUi(reader); }
 
     /// <summary>One visible reward row: parsed count + name, and its SCREEN-space rect (already scaled
     /// for the given window size). Price lookup + drawing happen overlay-side.</summary>
@@ -44,8 +45,7 @@ public sealed class Poe2Runeforge
     {
         PanelOpen = false;
         var result = new List<RuneReward>();
-        var gameUi = Ptr(inGameState + Poe2.InGameState.UiRoot);
-        if (gameUi == 0) { _panel = 0; return result; }
+        if (_ui.Resolve(inGameState).Root == 0) { _panel = 0; return result; }
 
         // Re-resolve on a throttle, or immediately when we have no cached panel (so it appears promptly
         // on open). Resolution returns 0 when the gate element is hidden — i.e. the panel is closed —
@@ -56,7 +56,7 @@ public sealed class Poe2Runeforge
         {
             _nextResolveUtc = now.AddMilliseconds(ResolveThrottleMs);
             _viewport = 0;
-            _panel = Walk(gameUi, 0);
+            _panel = _ui.Find("runeforge", inGameState, host => Walk(host, 0));
         }
         if (_panel == 0) return result;
 

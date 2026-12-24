@@ -22,9 +22,10 @@ namespace POE2Radar.Core.Game;
 public sealed class Poe2CurrencyExchange
 {
     private readonly MemoryReader _reader;
+    private readonly GameUi _ui;
     private nint _panel; // cached panel element (0 = closed / unresolved)
 
-    public Poe2CurrencyExchange(MemoryReader reader) => _reader = reader;
+    public Poe2CurrencyExchange(MemoryReader reader) { _reader = reader; _ui = new GameUi(reader); }
 
     /// <summary>One order-book row: amounts the order receives/gives + listed stock. Ratio is Get/Give.</summary>
     public readonly record struct StockEntry(int Get, int Give, int ListedCount)
@@ -88,18 +89,8 @@ public sealed class Poe2CurrencyExchange
         // Fast path: revalidate the cached panel (still visible + still carries an offered stock vector).
         if (_panel != 0 && Visible(_panel) && IsStockVec(_panel + Poe2.CurrencyExchange.OfferedStockVec))
             return _panel;
-        _panel = 0;
-        var gameUi = Ptr(inGameState + Poe2.InGameState.UiRoot);
-        if (gameUi == 0 || !Children(gameUi, out var first, out var n)) return 0;
-        for (long i = 0; i < n; i++)
-        {
-            var child = Ptr(first + (nint)(i * 8));
-            if (child == 0 || !Visible(child)) continue;          // panel-open gate (hidden children skipped)
-            if (IsStockVec(child + Poe2.CurrencyExchange.OfferedStockVec)
-                && IsStockVec(child + Poe2.CurrencyExchange.WantedStockVec))
-                return _panel = child;
-        }
-        return 0;
+        return _panel = _ui.FindPanel("exchange", inGameState, el =>
+            IsStockVec(el + Poe2.CurrencyExchange.OfferedStockVec) && IsStockVec(el + Poe2.CurrencyExchange.WantedStockVec));
     }
 
     /// <summary>True when the std::vector at <paramref name="vecAddr"/> looks like a real stock list: a clean
