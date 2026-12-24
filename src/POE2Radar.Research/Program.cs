@@ -237,6 +237,9 @@ if (HasFlag(args, "--ritual-rewards"))
 if (HasFlag(args, "--tooltip-capture"))
     return RunTooltipCapture(process, reader);
 
+if (HasFlag(args, "--controller-ui"))
+    return POE2Radar.Research.ControllerUi.Run(process, reader);
+
 if (HasFlag(args, "--ritual-shop"))
     return RunRitualShop(process, reader);
 

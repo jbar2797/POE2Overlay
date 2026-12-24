@@ -28,7 +28,7 @@ internal static class VisibleUiDump
         }
         if (slot == 0) { Console.WriteLine("Chain not resolved."); return 1; }
         new Poe2Live(r, slot).TryResolve(out var igs, out _, out _);
-        var root = P(igs + Poe2.InGameState.UiRoot);
+        var root = new GameUi(r).Resolve(igs).Root;
         // UiRoot is itself a child: full-screen windows can live in a SIBLING tree, so start from the topmost ancestor.
         for (var up = 0; up < 6 && P(root + Poe2.UiElement.Parent) is var parent && parent != 0; up++) root = parent;
         var mod = (long)process.MainModuleBase;

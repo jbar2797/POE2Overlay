@@ -43,6 +43,11 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   (rarity, reaction/hostility, POI via MinimapIcon, HP), reads the walkable terrain grid, the map
   UI element (visibility/shift/zoom), tile landmarks, and area/character info. Caches per-entity
   component addresses; cache key is the AreaInstance address (invalidates on zone change).
+- `Game/GameUi.cs` — **which UI tree is in use**: the game has one root for mouse and keyboard (`InGameState.UiRoot`) and one for the
+  controller (`ControllerUiRoot`), and fills only the one in use. Never read a root offset directly: `Resolve` picks it, `FindPanel` / `Find`
+  locate a window in it (with a controller, windows are several levels below the root). There is no mouse in controller mode: whatever depends
+  on the cursor needs a fallback (`RadarApp._controllerMode`). Check with Research `--controller-ui`. ⚠ The controller side is not confirmed
+  live yet (2026-12-24): the slot, the window flags and the canvas origin come from other projects or are assumed.
 - `Game/GameStructs.cs` — blittable structs (`StdVector`, `Vector2/3`, `VitalStruct`).
 - `Game/AobScanner.cs` + `AobPatterns.cs` — pattern scan for the GameState global slot.
 - `Game/LifeValidator.cs` — value-scan to find the Life component by HP (Research `--hp`).
