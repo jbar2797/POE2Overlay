@@ -32,7 +32,7 @@ public sealed partial class Poe2Live
         }
         var window = _ritualWindow;
         if (!ChildSpan(window, out var f, out var n)) return null;
-        (float X, float Y, float W, float H) Rect(nint el) => el != 0 && TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h) ? (x, y, w, h) : default;
+        (float X, float Y, float W, float H) Rect(nint el) => el != 0 && TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h, rescale: controller) ? (x, y, w, h) : default;
 
         int tribute = -1, rerolls = -1; nint dice = 0, grid = 0; var most = 0;
         for (long i = 0; i < n; i++)
@@ -58,7 +58,7 @@ public sealed partial class Poe2Live
             for (long i = 0; i < gn; i++)
             {
                 var tile = Ptr(gf + (nint)(i * 8)); var item = TileItem(tile);
-                if (item == 0 || !TryUiElementRect(tile, winW, winH, out var x, out var y, out var w, out var h)) continue;
+                if (item == 0 || !TryUiElementRect(tile, winW, winH, out var x, out var y, out var w, out var h, rescale: controller)) continue;
                 var (rarity, art, identified, name) = ReadIdentityFromItem(item);
                 var stack = 0; if (ResolveComponent(item, "Stack") is var sc && sc != 0) _reader.TryReadStruct(sc + Poe2.StackComponent.Count, out stack);
                 int cost = 0, full = 0; var deferred = false;

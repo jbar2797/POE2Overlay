@@ -1125,7 +1125,7 @@ public sealed class RadarApp : IDisposable
         // Pin anchor: the exchange panel's screen rect (read live on its own element) so the renderer can
         // place the card at the panel's top-left. Falls back to (0,0) → renderer uses its default corner.
         float panelX = 0f, panelY = 0f;
-        if (book.PanelAddr != 0 && _live.TryUiElementRect(book.PanelAddr, _window.Width, _window.Height, out var px, out var py, out _, out _))
+        if (book.PanelAddr != 0 && _live.TryUiElementRect(book.PanelAddr, _window.Width, _window.Height, out var px, out var py, out _, out _, rescale: _controllerMode))
         { panelX = px; panelY = py; }
 
         _exchangeRender = new ExchangeRender(true, offered, wanted, string.Join(" · ", parts), haveQty, fillNote,

@@ -43,11 +43,12 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   (rarity, reaction/hostility, POI via MinimapIcon, HP), reads the walkable terrain grid, the map
   UI element (visibility/shift/zoom), tile landmarks, and area/character info. Caches per-entity
   component addresses; cache key is the AreaInstance address (invalidates on zone change).
-- `Game/GameUi.cs` — **which UI tree is in use**: the game has one root for mouse and keyboard (`InGameState.UiRoot`) and one for the
-  controller (`ControllerUiRoot`), and fills only the one in use. Never read a root offset directly: `Resolve` picks it, `FindPanel` / `Find`
-  locate a window in it (with a controller, windows are several levels below the root). There is no mouse in controller mode: whatever depends
-  on the cursor needs a fallback (`RadarApp._controllerMode`). Check with Research `--controller-ui`. ⚠ Confirmed live with mouse and
-  keyboard only (2026-12-24: the controller root is there, without children). In controller mode the window flags and the canvas origin are assumed.
+- `Game/GameUi.cs` — **the UI tree with either input**: the game rebuilds it when the player changes between mouse and controller, in the same
+  slot (`InGameState.UiRoot`). With a controller the windows are not children of the root: they sit several levels below, inside elements named
+  `panels_parent` (that name is how `Resolve` tells the two apart; ✓ live 2026-12-24). Find a window with `FindPanel` / `Find`, never by a child
+  of the root, and pass `rescale: true` to `TryUiElementRect` for what is in one (parent and child scale differently off 16:10). There is no mouse in
+  controller mode: whatever depends on the cursor needs a fallback (`RadarApp._controllerMode`). Check with Research `--controller-ui`.
+  Atlas confirmed live; the Ritual, Temple, Exchange and Runeforge windows not yet.
 - `Game/GameStructs.cs` — blittable structs (`StdVector`, `Vector2/3`, `VitalStruct`).
 - `Game/AobScanner.cs` + `AobPatterns.cs` — pattern scan for the GameState global slot.
 - `Game/LifeValidator.cs` — value-scan to find the Life component by HP (Research `--hp`).

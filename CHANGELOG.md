@@ -6,7 +6,7 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Fixed
 
-- **Controller mode.** The Atlas marks and routes, the Ritual prices, the Temple Console, the Currency Exchange, the Runeforge rewards and the ground prices looked only at the mouse and keyboard interface, which the game leaves empty when you play with a controller. The radar now follows the interface in use, also when you switch in the middle of a map.
+- **Controller mode.** The Atlas marks and routes, the Ritual prices, the Temple Console, the Currency Exchange, the Runeforge rewards and the ground prices looked for each window where the mouse and keyboard interface has it, and the controller interface has them elsewhere. The radar now finds them in both, also when you switch in the middle of a map.
 - With a controller, *Only with the mouse on the item* no longer hides every ground price, and a mouse left over a Ritual reward no longer hides the other prices.
 
 ## 0.26.0 (2026-12-24)

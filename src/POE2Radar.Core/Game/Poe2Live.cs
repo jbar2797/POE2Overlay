@@ -1379,16 +1379,15 @@ public sealed partial class Poe2Live
 
     private void DiscoverMapElements(nint inGameState)
     {
-        var ui = _ui.Resolve(inGameState);
-        MapRootOffset = ui.Controller ? Poe2.InGameState.ControllerUiRoot : Poe2.InGameState.UiRoot;
-        ScanMapTree(ui.Root, 30000);
+        MapRootOffset = Poe2.InGameState.UiRoot;
+        ScanMapTree(Ptr(inGameState + MapRootOffset), 30000);
         if (_mapEls.Count != 0) return;
 
         // Nearby in-game UI interfaces. A self pointer plus two map elements in
         // the same subtree guards against mistaking unrelated UI for the map.
         for (var offset = 0x2C0; offset <= 0x360; offset += 8)
         {
-            if (offset == MapRootOffset) continue;
+            if (offset == Poe2.InGameState.UiRoot) continue;
             var root = Ptr(inGameState + offset);
             if (root == 0 || Ptr(root + Poe2.UiElement.Self) != root) continue;
             ScanMapTree(root, 3000);
@@ -1455,9 +1454,10 @@ public sealed partial class Poe2Live
     /// (sans its scroll viewport). <paramref name="winW"/>/<paramref name="winH"/> are the current game
     /// window size. Returns false on a read failure, a degenerate (≤1 px) rect, or when the element's own
     /// visibility bit is clear (so a render-thread caller can read live tag rects and a stale/closed tag
-    /// just drops out). Touches no per-entity cache → safe to call from a separate reader stack per frame.</summary>
+    /// just drops out). <paramref name="rescale"/> converts between the scales of a parent and its child: needed for the controller's windows
+    /// (✓ live 2026-12-24 at 3440x1440), wrong for loot tags. Touches no per-entity cache → safe to call from a separate reader stack per frame.</summary>
     public bool TryUiElementRect(nint el, float winW, float winH, out float x, out float y, out float w, out float h,
-        string? requireFirstLine = null)
+        string? requireFirstLine = null, bool rescale = false)
     {
         x = y = w = h = 0f;
         if (el == 0) return false;
@@ -1479,7 +1479,7 @@ public sealed partial class Poe2Live
         _reader.TryReadStruct<System.Numerics.Vector2>(el + Poe2.UiElement.SizeW, out var sz);
         var (sw, sh) = UiScaleValue(idx, mul, winW, winH);
         if (sw <= 0f || sh <= 0f) return false;
-        var (px, py) = UiUnscaledPos(el, 0, winW, winH);
+        var (px, py) = UiUnscaledPos(el, 0, winW, winH, rescale);
         if (!float.IsFinite(px) || !float.IsFinite(py)) return false;
         x = px * sw; y = py * sh; w = sz.X * sw; h = sz.Y * sh;
         return w > 1f && h > 1f;
@@ -1524,7 +1524,7 @@ public sealed partial class Poe2Live
     /// form validated for loot tags by Research <c>--lootcursor</c>. (The runeforge panel's
     /// <see cref="Poe2Runeforge"/> keeps a rescale branch, but its rows share their parents' scale so it
     /// never fires; loot tags DO cross scale indices, where the rescale mis-positioned them.)</summary>
-    private (float x, float y) UiUnscaledPos(nint el, int depth, float winW, float winH)
+    private (float x, float y) UiUnscaledPos(nint el, int depth, float winW, float winH, bool rescale)
     {
         // RelativePos as ONE atomic 8-byte read (X,Y contiguous). Splitting it into two float reads tears
         // X from one frame and Y from the next while the game is repositioning a world-anchored loot label
@@ -1534,7 +1534,7 @@ public sealed partial class Poe2Live
         var parent = Ptr(el + Poe2.UiElement.Parent);
         if (parent == 0 || depth >= 64) return (rel.X, rel.Y);
 
-        var (ppx, ppy) = UiUnscaledPos(parent, depth + 1, winW, winH);
+        var (ppx, ppy) = UiUnscaledPos(parent, depth + 1, winW, winH, rescale);
 
         if (_reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags)
             && (flags & (1u << Poe2.UiElement.FlagModifyPosBit)) != 0)
@@ -1542,7 +1542,19 @@ public sealed partial class Poe2Live
             _reader.TryReadStruct<System.Numerics.Vector2>(el + Poe2.UiElement.PositionModifier, out var mod);
             ppx += mod.X; ppy += mod.Y;
         }
+        if (rescale)
+        {
+            var (pw, ph) = ScaleOf(parent); var (w, h) = ScaleOf(el);
+            if (w > 0f && h > 0f) { ppx *= pw / w; ppy *= ph / h; }
+        }
         return (ppx + rel.X, ppy + rel.Y);
+
+        (float w, float h) ScaleOf(nint e)
+        {
+            _reader.TryReadStruct<byte>(e + Poe2.UiElement.ScaleIndex, out var idx);
+            _reader.TryReadStruct<float>(e + Poe2.UiElement.LocalScaleMul, out var mul);
+            return UiScaleValue(idx, mul, winW, winH);
+        }
     }
 
     /// <summary>The item Entity held by an item-slot tile (+0x4F8), or 0 when empty / not an item element
@@ -1629,7 +1641,7 @@ public sealed partial class Poe2Live
     /// overlay-client pixels (TryUiElementRect space).</summary>
     public HoveredItem? ReadHoveredItem(nint inGameState, float winW, float winH, float curX, float curY, int maxNodes = 40000)
     {
-        var uiRoot = _ui.Resolve(inGameState).Root;
+        var (uiRoot, controller) = _ui.Resolve(inGameState);
         if (uiRoot == 0) return null;
         const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
 
@@ -1651,7 +1663,7 @@ public sealed partial class Poe2Live
             // cursor-containing slot (the innermost — grids nest the slot inside panel elements).
             var it = Ptr(el + Poe2.Ritual.TileSlotItem);
             if (it != 0 && ResolveComponent(it, "RenderItem") != 0
-                && TryUiElementRect(el, winW, winH, out var rx, out var ry, out var rw, out var rh)
+                && TryUiElementRect(el, winW, winH, out var rx, out var ry, out var rw, out var rh, rescale: controller)
                 && curX >= rx && curX <= rx + rw && curY >= ry && curY <= ry + rh)
             {
                 var area = rw * rh;
@@ -1664,7 +1676,7 @@ public sealed partial class Poe2Live
         var stackComp = ResolveComponent(bestItem, "Stack");
         var stack = 0; if (stackComp != 0) _reader.TryReadStruct<int>(stackComp + Poe2.StackComponent.Count, out stack);
 
-        TryUiElementRect(bestEl, winW, winH, out var bx, out var by, out var bw, out var bh);
+        TryUiElementRect(bestEl, winW, winH, out var bx, out var by, out var bw, out var bh, rescale: controller);
         return new HoveredItem(bestItem, rarity, art, identified, name, stack, bx, by, bw, bh);
     }
 

@@ -41,13 +41,16 @@ public static class Poe2
     {
         public const int AreaInstanceData = 0x290; // 1.0 Steam: area pointer on the state interface (+0x2A0 on its owner)
         public const int UiRoot           = 0x308; // 1.0 Steam candidate: in-game UI getter; validate map subtree
-        /// <summary>Root of the controller's UI tree, empty with mouse and keyboard; <see cref="UiRoot"/> is the empty one with a controller.
-        /// Pick between them with <see cref="GameUi"/>. ✓ live 2026-12-24 with mouse and keyboard: a UI element without children.
-        /// NOT yet seen in controller mode (the role comes from FurkanCodes/POE2Radar and GameHelper2): check with Research <c>--controller-ui</c>.</summary>
-        public const int ControllerUiRoot = 0x310;
         public const int Camera           = 0x328; // 1.0 Steam candidate: camera controller; validate projection separately
         public const int WorldData        = 0x310; // (GH2-drift) → WorldData (area name + camera) — TBD
         public const int UiRootStructPtr  = 0x340; // (GH2-drift) reads 0 here — TBD
+    }
+
+    /// <summary>The controller's interface. It takes the place of the mouse and keyboard one in <see cref="InGameState.UiRoot"/> when the
+    /// input changes. ✓ live 2026-12-24 (Research <c>--controller-ui</c>).</summary>
+    public static class ControllerUi
+    {
+        public const string PanelsParent = "panels_parent";   // element name: holds the open windows, inside a child of the root
     }
 
     public static class UiRootStruct

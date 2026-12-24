@@ -90,7 +90,8 @@ public sealed class Poe2CurrencyExchange
         if (_panel != 0 && Visible(_panel) && IsStockVec(_panel + Poe2.CurrencyExchange.OfferedStockVec))
             return _panel;
         return _panel = _ui.FindPanel("exchange", inGameState, el =>
-            IsStockVec(el + Poe2.CurrencyExchange.OfferedStockVec) && IsStockVec(el + Poe2.CurrencyExchange.WantedStockVec));
+            // The controller's button bar has vectors at the same two offsets, but not the quantity box.
+            Children(el, out _, out var n) && n > Poe2.CurrencyExchange.HaveQtyChildIndex && IsStockVec(el + Poe2.CurrencyExchange.OfferedStockVec) && IsStockVec(el + Poe2.CurrencyExchange.WantedStockVec));
     }
 
     /// <summary>True when the std::vector at <paramref name="vecAddr"/> looks like a real stock list: a clean

@@ -3,8 +3,8 @@ using POE2Radar.Core.Game;
 
 namespace POE2Radar.Research;
 
-/// <summary><c>--controller-ui</c> — READ-ONLY check of the two UI roots (<see cref="GameUi"/>): which slots of InGameState hold a UI tree,
-/// which one is in use, and what each window reader finds in it. Run it in controller mode and again with mouse and keyboard, with the
+/// <summary><c>--controller-ui</c> — READ-ONLY check of <see cref="GameUi"/>: which slots of InGameState hold a UI tree, whether it is the
+/// controller's, and what each window reader finds in it. Run it in controller mode and again with mouse and keyboard, with the
 /// Atlas or the Ritual Favours window open. If the root is found but a window is not, <c>--ui-visible</c> dumps the tree it is in.</summary>
 internal static class ControllerUi
 {
@@ -27,19 +27,19 @@ internal static class ControllerUi
             var el = P(igs + o);
             if (el == 0 || P(el + Poe2.UiElement.Self) != el) continue;
             var first = P(el + Poe2.UiElement.Children); var last = P(el + Poe2.UiElement.ChildrenEnd);
-            var role = o == Poe2.InGameState.UiRoot ? "  <- UiRoot" : o == Poe2.InGameState.ControllerUiRoot ? "  <- ControllerUiRoot" : "";
+            var role = o == Poe2.InGameState.UiRoot ? "  <- UiRoot" : "";
             Console.WriteLine($"  +0x{o:X} 0x{el:X}  children {(first == 0 ? 0 : (last - first) / 8)}  visible {live.IsVisible(el)}{role}");
         }
 
-        float w = 2560, h = 1600; var hwnd = Win.FindMainWindowForPid((uint)process.ProcessId);
-        if (hwnd != 0 && Win.GetClientRect(hwnd, out var rc) && rc.right > 0) { w = rc.right; h = rc.bottom; }
+        float w = 2560, h = 1600; var sized = false; var hwnd = Win.FindMainWindowForPid((uint)process.ProcessId);
+        if (hwnd != 0 && Win.GetClientRect(hwnd, out var rc) && rc.right > 0) { w = rc.right; h = rc.bottom; sized = true; }
         var ui = new GameUi(r).Resolve(igs);
-        Console.WriteLine($"\nIn use: {(ui.Root == 0 ? "none" : ui.Controller ? "controller" : "mouse and keyboard")} 0x{ui.Root:X}, window {w}x{h}");
+        Console.WriteLine($"\nIn use: {(ui.Root == 0 ? "none" : ui.Controller ? "controller" : "mouse and keyboard")} 0x{ui.Root:X}, window {w}x{h}{(sized ? "" : " (assumed: the game is minimised, positions below are wrong)")}");
 
         var atlas = new Poe2Atlas(r);
         var nodes = atlas.ReadNodes(igs);
         Console.WriteLine($"World open    {atlas.IsWorldOpen(igs)}, Atlas open {atlas.IsAtlasOpen(igs)}, nodes {nodes.Count}, graph {atlas.GraphNodeCount}, current {atlas.CurrentNodeGrid()}");
-        if (nodes.Count > 0 && live.TryUiElementRect(P(nodes[0].Element + Poe2.UiElement.Parent), w, h, out var cx, out var cy, out var cw, out var ch))
+        if (nodes.Count > 0 && live.TryUiElementRect(P(nodes[0].Element + Poe2.UiElement.Parent), w, h, out var cx, out var cy, out var cw, out var ch, rescale: ui.Controller))
             Console.WriteLine($"              canvas at ({cx:0},{cy:0}) {cw:0}x{ch:0}: the overlay assumes (0,0)");
         var ritual = live.ReadRitual(igs, w, h);
         Console.WriteLine($"Ritual        {(ritual == null ? "closed" : $"{ritual.Rewards.Count} rewards, tribute {ritual.Tribute}, rerolls {ritual.Rerolls}")}");

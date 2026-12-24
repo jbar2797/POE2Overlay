@@ -1,12 +1,12 @@
 namespace POE2Radar.Core.Game;
 
 /// <summary>
-/// The UI tree the game is using right now. PoE2 has one root for mouse and keyboard and another for the controller, and only fills
-/// the one in use, so a reader tied to <see cref="Poe2Offsets.InGameState.UiRoot"/> sees nothing in controller mode.
+/// The game's UI tree, with either input. PoE2 rebuilds it when the player changes between mouse and controller: the root stays in
+/// <see cref="Poe2Offsets.InGameState.UiRoot"/>, what is below it does not.
 ///
 /// <para>With mouse and keyboard every window is a direct child of the root. With a controller the windows sit a few levels deeper,
-/// so <see cref="Find"/> also tries the visible elements below the root. The tree changes as windows open, so that wider search is
-/// repeated at most every <see cref="SearchIntervalMs"/>.</para>
+/// inside <see cref="Poe2Offsets.ControllerUi.PanelsParent"/>, so <see cref="Find"/> also tries the visible elements below the root.
+/// The tree changes as windows open, so that wider search is repeated at most every <see cref="SearchIntervalMs"/>.</para>
 /// </summary>
 public sealed class GameUi
 {
@@ -23,21 +23,40 @@ public sealed class GameUi
     private readonly List<nint> _hosts = new();
     private long _hostsUntil;
     private nint _root;
+    private nint _modeRoot;
+    private long _modeUntil;
+    private bool _controller;
 
     public GameUi(MemoryReader reader) => _reader = reader;
 
     public Active Resolve(nint inGameState)
     {
-        if (inGameState == 0) return default;
-        var keyboard = Ptr(inGameState + Poe2.InGameState.UiRoot);
-        var controller = Ptr(inGameState + Poe2.InGameState.ControllerUiRoot);
-        // The slot held an unrelated object in older builds: only an element with children is a UI tree.
-        if (controller == 0 || Ptr(controller + Poe2.UiElement.Self) != controller || !Children(controller, out _, out _))
-            return new Active(keyboard, false);
-        if (keyboard == 0 || !Children(keyboard, out _, out _) || (!Visible(keyboard) && Visible(controller)))
-            return new Active(controller, true);
-        return new Active(keyboard, false);
+        var root = inGameState == 0 ? 0 : Ptr(inGameState + Poe2.InGameState.UiRoot);
+        if (root == 0) return default;
+        lock (_lock)
+        {
+            var now = Environment.TickCount64;
+            // Checked again now and then: a tree that is still being built has no windows yet, and an address can be reused.
+            if (root != _modeRoot || now >= _modeUntil) { _modeRoot = root; _modeUntil = now + SearchIntervalMs; _controller = HasPanelsParent(root); }
+            return new Active(root, _controller);
+        }
     }
+
+    private bool HasPanelsParent(nint root)
+    {
+        if (!Children(root, out var first, out var n)) return false;
+        for (long i = 0; i < n; i++)
+        {
+            if (!Children(Ptr(first + (nint)(i * 8)), out var inner, out var m)) continue;
+            for (long k = 0; k < m && k < 8; k++)
+                if (HasName(Ptr(inner + (nint)(k * 8)), Poe2.ControllerUi.PanelsParent)) return true;
+        }
+        return false;
+    }
+
+    private bool HasName(nint el, string name)
+        => _reader.TryReadStruct<int>(el + Poe2.UiElement.Name + 0x10, out var length) && length == name.Length
+           && Ptr(el + Poe2.UiElement.Name) is var text && text != 0 && _reader.ReadStringUtf16(text, length) == name;
 
     /// <summary>The first non-zero answer of <paramref name="probe"/>, asked about the root and, with a controller, about each visible
     /// element below it (nearest first). <paramref name="key"/> names the window, so that each one has its own search interval.</summary>
