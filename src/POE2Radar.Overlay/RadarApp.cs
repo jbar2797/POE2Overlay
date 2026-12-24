@@ -127,6 +127,9 @@ public sealed class RadarApp : IDisposable
     private DateTime _nextLootScanUtc = DateTime.MinValue;        // world-thread scan throttle
     private const int LootScanThrottleMs = 200;                  // re-scan the UI tree ~5×/s (cheap, pruned)
     private readonly GroundHover _groundHover = new();
+    // The mouse points at nothing in controller mode, so what depends on it falls back to always showing. World thread writes, render reads.
+    private volatile bool _controllerMode;
+    private bool PriceOnHoverOnly => _settings.GroundItems.OnlyOnHover && !_controllerMode;
     private readonly List<LootTagLabel> _lootTagFrame = new();   // render-thread scratch (rebuilt per frame)
 
     // ── Hover price: the item under the cursor in an item UI (inventory/stash/vendor). Scanned at world
@@ -1174,7 +1177,7 @@ public sealed class RadarApp : IDisposable
     private IReadOnlyList<RitualLabel>? VisibleRitualLabels(RitualRender rit)
     {
         if (!rit.Open) return null;
-        if (!OverlayNative.GetCursorPos(out var pt)) return rit.Labels;
+        if (_controllerMode || !OverlayNative.GetCursorPos(out var pt)) return rit.Labels;
         var (cx, cy) = ScreenToClientPoint(pt);
         bool On(float x, float y, float w, float h) => cx >= x && cx < x + w && cy >= y && cy < y + h;
         return rit.Tiles.Any(t => On(t.X, t.Y, t.W, t.H)) ? rit.Labels.Where(l => On(l.X, l.Y, l.W, l.H)).ToList() : rit.Labels;
@@ -1193,7 +1196,7 @@ public sealed class RadarApp : IDisposable
         var cfg = _settings.GroundItems;
         var enabled = cfg.Categories is { Count: > 0 }
             ? new HashSet<string>(cfg.Categories, StringComparer.OrdinalIgnoreCase) : null;
-        if (!cfg.Enabled || !cfg.AnchorValuesToTags || !_priceBook.IsLoaded || (enabled is null && !cfg.OnlyOnHover))
+        if (!cfg.Enabled || !cfg.AnchorValuesToTags || !_priceBook.IsLoaded || (enabled is null && !PriceOnHoverOnly))
         {
             if (!ReferenceEquals(_lootTags, LootTagRender.Empty)) _lootTags = LootTagRender.Empty;
             return;
@@ -1231,7 +1234,7 @@ public sealed class RadarApp : IDisposable
             var pr = _priceBook.TryByName(text) ?? _priceBook.TryByName(StripCount(text));
             if (pr is not { } p) continue;
             var group = CategoryGroup(p.Category);
-            if (!cfg.OnlyOnHover && (!enabled!.Contains(group) || p.Exalted < GroundFloor(group))) continue;   // category off, or below its value floor
+            if (!PriceOnHoverOnly && (!enabled!.Contains(group) || p.Exalted < GroundFloor(group))) continue;   // category off, or below its value floor
             // Low-listing confidence: a price backed by fewer than MinQuantity live listings is flagged
             // with a "?" rather than hidden (0 volume = no data, not low confidence — see LowConfidence).
             var value = _priceBook.Format(p.Exalted, p.Name);
@@ -2186,7 +2189,7 @@ public sealed class RadarApp : IDisposable
                 if (!_liveRender.TryUiElementRect(s.El, _window.Width, _window.Height, out var rx, out var ry, out var rw, out var rh, requireFirstLine: s.TagText)) continue;
                 _lootTagFrame.Add(new LootTagLabel(rx, ry, rw, rh, s.Value, s.Highlight));
             }
-            if (_settings.GroundItems.OnlyOnHover) { groundCursor = (-1f, -1f); if (OverlayNative.GetCursorPos(out var gp)) groundCursor = ScreenToClientPoint(gp); }
+            if (PriceOnHoverOnly) { groundCursor = (-1f, -1f); if (OverlayNative.GetCursorPos(out var gp)) groundCursor = ScreenToClientPoint(gp); }
             if (groundCursor is { } gc) _groundHover.Keep(_lootTagFrame, gc.Item1, gc.Item2, OverlayNative.GetAsyncKeyState(0x01) < 0, snap.AreaHash);
 
             // Hover price bar: the world scan resolved the tooltip's content box (aligned + placed by the
@@ -2545,6 +2548,12 @@ public sealed class RadarApp : IDisposable
         // immutable list so the render thread can read it lock-free off the published snapshot.
         var hpSpecs = BuildHpSpecs();
 
+        if (_live.ControllerMode(inGameState) is var controller && controller != _controllerMode)
+        {
+            _controllerMode = controller;
+            Console.WriteLine($"\n[ui] the game switched to {(controller ? "controller" : "mouse and keyboard")} mode");
+        }
+
         // Resolve + price unique ground drops (art basename → name + ex value) for the loot overlay.
         _priceBook.RefreshIfDue();
         _priceBook.Unit = Pricing.PriceBook.NormalizeUnit(_settings.HoverPrice.PriceUnit);   // display unit for every chip
@@ -2774,7 +2783,7 @@ public sealed class RadarApp : IDisposable
         // User-enabled value categories (group keys). Empty ⇒ nothing shows.
         var enabled = cfg.Categories is { Count: > 0 }
             ? new HashSet<string>(cfg.Categories, StringComparer.OrdinalIgnoreCase) : null;
-        if (enabled is null && !cfg.OnlyOnHover) return labels;
+        if (enabled is null && !PriceOnHoverOnly) return labels;
         foreach (var e in _entities)
         {
             // Needs at least an art (uniques) or a rendered name (everything else) to resolve.
@@ -2795,7 +2804,7 @@ public sealed class RadarApp : IDisposable
                 : (e.ItemName is { Length: > 0 } nm ? _priceBook.TryByName(nm) : null);
             if (lookup is not { } pr) continue;
             var group = CategoryGroup(pr.Category);
-            if (!cfg.OnlyOnHover && (!enabled!.Contains(group) || pr.Exalted < GroundFloor(group))) continue;   // category off, or below its value floor
+            if (!PriceOnHoverOnly && (!enabled!.Contains(group) || pr.Exalted < GroundFloor(group))) continue;   // category off, or below its value floor
             if (!_live.TryBarComponents(e.Address, out var render, out _)) continue;
             // Reveal the NAME only for an UNIDENTIFIED unique (the game's tag hides it). Everything else —
             // identified uniques, currency, runes, essences, … — draws a value-only chip over the drop.
