@@ -3,7 +3,7 @@ using POE2Radar.Core.Game;
 
 namespace POE2Radar.Overlay;
 
-/// <summary>What the renderer draws for the Ritual guide: the text panel beside the window and one arrow, on what to click now
+/// <summary>What the renderer draws for the Ritual guide: the text panel left of the window and one arrow, on what to click now
 /// (<see cref="ArrowDown"/>: it sits above a button; otherwise on the corner of an item, pointing into it).</summary>
 public sealed record RitualGuideView(IReadOnlyList<TempleLine> Lines, float ArrowX, float ArrowY, bool ArrowDown, (float X, float Y, float W, float H) Window);
 

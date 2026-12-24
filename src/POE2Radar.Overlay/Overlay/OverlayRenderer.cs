@@ -1070,16 +1070,18 @@ public sealed class OverlayRenderer : IDisposable
         rt.DrawLine(tip, c + d * 0.06f - side * 0.44f, _bStyle, w, _round);
     }
 
-    /// <summary>Ritual Favours guide: the arrow on what to click now, and a panel right of the window (under the game's corner minimap, which
-    /// moves there while the inventory is open). Without room for it (16:9) the panel goes to the top, over the window's ornament.</summary>
+    /// <summary>Ritual Favours guide: the arrow on what to click now, and a panel left of the window, level with the rewards, clear of the names in
+    /// the item tooltips. With less room (16:9) it gets narrower and covers the window's frame, but never the rewards.</summary>
     private void DrawRitualGuide(RenderContext ctx, RitualGuideView view)
     {
         var pen = _pen!;
         if (view.ArrowY >= 0f)
             if (view.ArrowDown) GuideArrow(view.ArrowX, view.ArrowY - pen.U(11), pen.U(15), 0f, 1f, true);
             else GuideArrow(view.ArrowX + pen.U(4), view.ArrowY + pen.U(17), pen.U(15), 0.71f, 0.71f, true);   // between the price of the tile above and its own
-        float k = ctx.WindowHeight / 1079f, w = pen.U(352), right = view.Window.X + view.Window.W - pen.U(14);   // its rect has empty margins
-        if (right + w <= ctx.WindowWidth - 662f * k) DrawGuidePanel(view.Lines, MathF.Round(right), MathF.Round(270f * k), w);   // 662 = the inventory
+        float k = ctx.WindowHeight / 1079f, margin = pen.U(8);
+        var x = MathF.Round(MathF.Max(margin, view.Window.X + pen.U(14) - pen.U(352)));      // 14: its rect has empty margins
+        var w = MathF.Min(pen.U(352), MathF.Round(view.Window.X + 147f * k) - margin - x);   // 147 = the first column of rewards
+        if (w >= pen.U(190)) DrawGuidePanel(view.Lines, x, MathF.Round(308f * k), w);        // 308 = their first row
         else DrawGuidePanel(view.Lines, MathF.Round(view.Window.X + (view.Window.W - pen.U(520)) * 0.5f), pen.U(4), pen.U(520));
     }
 

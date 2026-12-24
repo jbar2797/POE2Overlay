@@ -4,6 +4,10 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ## Unreleased
 
+### Changed
+
+- **The Ritual guide sits on the left of the Favours window**, next to the rewards. It was on the right, over the name in the item tooltips.
+
 ### Fixed
 
 - **Controller mode.** The Atlas marks and routes, the Ritual prices, the Temple Console, the Currency Exchange, the Runeforge rewards and the ground prices looked for each window where the mouse and keyboard interface has it, and the controller interface has them elsewhere. The radar now finds them in both, also when you switch in the middle of a map.
