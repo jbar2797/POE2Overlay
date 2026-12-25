@@ -206,6 +206,7 @@ public sealed class RadarApp : IDisposable
     private int _bossRescans;                               // world only: per-area "Map Boss" landmark re-scan budget
     // Per-area memory of rares/uniques, breaches and rare chests (RememberRareUnique, RememberFinds). World only.
     private readonly SeenMemory _seen = new();
+    private readonly Diagnostics.StepGuard _steps;                  // world only: one failing feature must not freeze the map
     private IReadOnlyList<Poe2Live.EntityDot> _asleep = Array.Empty<Poe2Live.EntityDot>();   // breaches/chests the game has not switched on
     private long _asleepAt;                                 // next read of that list (Stopwatch ticks): it is long and nothing in it moves
     // What it remembers that is NOT in this tick's entity list (published in the snapshot; world only).
@@ -315,6 +316,7 @@ public sealed class RadarApp : IDisposable
 
     public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, PanelWindow? panel = null, Updater? updater = null, bool justUpdated = false)
     {
+        _steps = new(part => ShowToast($"{part} stopped working. The rest of the radar goes on.", 8000));
         _panel = panel; _updater = updater ?? Updater.ForThisProgram(); _justUpdated = justUpdated;
         _process = process;
         _reader = reader;
@@ -2503,7 +2505,7 @@ public sealed class RadarApp : IDisposable
             _entities.RemoveAll(e => e.Address == localPlayer || (culling && _hidden.IsHidden(e.Metadata)));
         // Accumulate any newly-seen monster mod ids into the persistent catalog (debounced write)
         // so the dashboard rule editor can offer them and they survive restarts / new content.
-        _modCatalog.Observe(_entities);
+        _steps.Run("Monster mods", () => _modCatalog.Observe(_entities));
         var nowTicks = System.Diagnostics.Stopwatch.GetTimestamp();
         if (!_settings.RememberFinds) _asleep = Array.Empty<Poe2Live.EntityDot>();
         else if (nowTicks >= _asleepAt) { _asleep = _live.SleepingFinds(areaInstance); _asleepAt = nowTicks + System.Diagnostics.Stopwatch.Frequency / 3; }
@@ -2555,7 +2557,8 @@ public sealed class RadarApp : IDisposable
         // Decide which mobs get an HP bar + their style ONCE here (rule resolve + colour parse) —
         // the per-render-frame path then only re-reads position/HP for this small set. Returns a fresh
         // immutable list so the render thread can read it lock-free off the published snapshot.
-        var hpSpecs = BuildHpSpecs();
+        var hpSpecs = new List<HpBarSpec>();
+        _steps.Run("Health bars", () => hpSpecs = BuildHpSpecs());
 
         if (_live.ControllerMode(inGameState) is var controller && controller != _controllerMode)
         {
@@ -2564,45 +2567,46 @@ public sealed class RadarApp : IDisposable
         }
 
         // Resolve + price unique ground drops (art basename → name + ex value) for the loot overlay.
-        _priceBook.RefreshIfDue();
+        _steps.Run("Price list", _priceBook.RefreshIfDue);
         _priceBook.Unit = Pricing.PriceBook.NormalizeUnit(_settings.HoverPrice.PriceUnit);   // display unit for every chip
         _tradeGems.Enabled = _settings.Monoliths.TradeGemPrices;   // off → queue drains, nothing new is requested
-        var itemLabels = BuildItemLabels();
+        var itemLabels = new List<ItemLabelSpec>();
+        _steps.Run("Ground prices", () => itemLabels = BuildItemLabels());
 
         // Atlas F10 route — ReadNodes is cheap when the atlas is closed (it gates on the atlas
         // panel's visible bit before any whole-tree scan), so this is safe each world tick. Publishes
         // its own _atlasRender bundle.
-        UpdateAtlas(inGameState);
+        _steps.Run("Atlas", () => UpdateAtlas(inGameState), () => { _atlasRender = AtlasRender.Closed; _builtAtlasOnce = false; _lastAtlasSig = 0; });
 
         // Rune-crafting reward prices — cheap when the panel is closed (the fingerprint walk bails at the
         // visible-gate step). Publishes its own _runeRender bundle.
-        UpdateRuneforge(inGameState);
-        UpdateRitualRewards(inGameState);
+        _steps.Run("Runeforge prices", () => UpdateRuneforge(inGameState), () => _runeRender = RuneRender.Closed);
+        _steps.Run("Ritual guide", () => UpdateRitualRewards(inGameState), () => _ritualRender = RitualRender.Closed);
 
         // Currency Exchange (Kalguur market) order book — cheap when the panel is closed (the reader returns
         // Book.Closed without resolving). Publishes its own _exchangeRender bundle.
-        UpdateCurrencyExchange(inGameState);
-        UpdateTemple(inGameState);
+        _steps.Run("Currency Exchange", () => UpdateCurrencyExchange(inGameState), () => _exchangeRender = ExchangeRender.Closed);
+        _steps.Run("Temple guide", () => UpdateTemple(inGameState), () => _templeView = null);
 
         // Loot-tag value chips — throttled, invisible-subtree-pruned UI scan; matches tag text → price.
         // Publishes its own _lootTags bundle (render thread re-reads each tag's live rect).
-        UpdateLootTags(inGameState);
+        _steps.Run("Loot prices", () => UpdateLootTags(inGameState), () => _lootTags = LootTagRender.Empty);
 
         // Hover price — the item under the cursor in an item UI (inventory/stash/vendor), priced + published
         // as a spec the render thread anchors beside the game tooltip (its rect re-read live).
-        UpdateHoverPrice(inGameState);
+        _steps.Run("Item prices", () => UpdateHoverPrice(inGameState), () => _hoverPrice = null);
 
         // Runeshape monolith rewards — resolve each in-world monolith device + price its offered rewards
         // (area-wide, before the panel is opened). Publishes its own _monoRender bundle.
-        UpdateMonoliths(areaInstance, areaLevel, areaHash);
-        UpdateEssences(areaInstance, areaHash);
+        _steps.Run("Monoliths", () => UpdateMonoliths(areaInstance, areaLevel, areaHash), () => _monoRender = MonolithRender.Empty);
+        _steps.Run("Essences", () => UpdateEssences(areaInstance, areaHash), () => _essRender = EssenceRender.Empty);
         // Grand Expedition route planner — only does work in an area with an ExpeditionDetonator; recomputes the
         // plan only when its inputs change. Publishes its own _expPlanRender bundle.
-        UpdateExpeditionPlanner(inGameState, areaHash, areaCode, player, areaLevel);
+        _steps.Run("Expedition planner", () => UpdateExpeditionPlanner(inGameState, areaHash, areaCode, player, areaLevel), () => { _expPlanRender = ExpPlanRender.Empty; _expPlanInputs = null; });
 
 
         // Rebuild the unified navigation-target list (tiles + entity POIs) for this tick.
-        _navTargets = BuildNavTargets(player);
+        _steps.Run("Map targets", () => _navTargets = BuildNavTargets(player));
 
         // On a zone change: drop the (now-stale) selection, then apply the persistent
         // auto-nav patterns against the new zone's targets. Keyed off the AreaInstance
@@ -2623,7 +2627,7 @@ public sealed class RadarApp : IDisposable
         // Per-tick route maintenance (draw-only, NO A* on this thread). For each selected
         // target: cheaply advance its cursor; fire a BACKGROUND replan only on a real trigger.
         // Then drain finished routes and rebuild _selectedPaths from the trackers' cursors.
-        MaintainRoutes(player);
+        _steps.Run("Routes", () => MaintainRoutes(player));
 
         // Selection snapshot + legend are render inputs that change only with the selection /
         // nav-target list — rebuild them here (30 Hz) rather than every render frame.
