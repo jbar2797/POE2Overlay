@@ -8,6 +8,9 @@ External memory-reading **map/radar overlay for Path of Exile 2**. .NET 10, Wind
 Reads game state out of process (no injection) and draws an overlay; it never
 sends input to the game. Forked from a PoE1 framework, since rewritten around the live PoE2 layout.
 
+**Independent project.** The repository is `jbar2797/POE2Radar`. It started as a fork of `Polatto/POE2Radar` and no longer follows it: releases,
+update checks (`Updater.Repo`) and pull requests are this repository's own. Never point any of them at the original.
+
 ## Non-negotiable rules
 
 **PoE2, not PoE1.** Offsets are PoE2-specific and drift with patches. Validated values live in

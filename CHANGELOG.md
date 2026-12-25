@@ -1,11 +1,12 @@
 # Changelog
 
-What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
+What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Radar/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
 ## Unreleased
 
 ### Changed
 
+- **This is a separate project now.** The radar looks for updates only in its own repository, and no longer tells about or installs versions of the project it was forked from.
 - **A white ring marks the enemy you are aiming at** on the map.
 - **Rares and bosses fade while they can't be hit** and light up again when they can.
 - **The radar says when a game patch breaks the enemy dots**, and shows too many of them meanwhile instead of none.
@@ -127,4 +128,4 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ## 0.22.0 and earlier
 
-These versions have no written notes. The commits of each one are linked on the [Releases](https://github.com/Polatto/POE2Radar/releases) page, and the *About this fork* section of the [README](README.md) lists the main features.
+These versions have no written notes. The commits of each one are linked on the original project's [Releases](https://github.com/Polatto/POE2Radar/releases) page, and the *About this project* section of the [README](README.md) lists the main features.
