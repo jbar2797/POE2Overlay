@@ -11,6 +11,8 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Fixed
 
+- **Enemy dots go away when the enemy dies.** Beyond portals, blood bursts and other effects that appear where monsters die were drawn as living monsters, so a dot stayed over the corpse.
+- **A dot is always something you can kill.** Tornados, curse zones, tormented spirits and other effects the game counts as monsters no longer get one. Rares and bosses keep their icon while they can't be hit.
 - **Any resolution and window shape.** In windows wider than 2.4:1 the game keeps its interface away from the sides, and the prices, guides and Atlas marks were drawn as if it did not. In windowed mode the title bar and borders moved everything. With Windows at 125% or 150% the overlay was stretched. It follows all of them now, also when you resize the game while playing.
 - **Black bars.** When the game shows a picture narrower than its window, health bars, routes and drop names stay on the picture.
 - The Atlas route key (F10) picks the map under the mouse also when the game is on a second monitor or in a window.

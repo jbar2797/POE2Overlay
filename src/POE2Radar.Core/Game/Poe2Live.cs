@@ -19,6 +19,10 @@ public sealed partial class Poe2Live
     // Per-entity frozen data, keyed by entity object address (stable within an area).
     private readonly Dictionary<nint, nint> _renderAddr = new();   // entity → Render component
     private readonly Dictionary<nint, nint> _lifeAddr = new();     // entity → Life component (0 = none)
+    private readonly Dictionary<nint, int> _lifeMiss = new();      // entity → world passes without a Life component (paces the retries)
+    private readonly Dictionary<nint, nint> _targetAddr = new();   // entity → Targetable component (0 = none)
+    private readonly Dictionary<nint, int> _targetMiss = new();    // entity → world passes without one (paces the retries)
+    private bool _targetFlagSeen;                                  // the flag has read 1 on a monster: its offset is still right
     private readonly Dictionary<nint, nint> _posAddr = new();      // entity → Positioned component (0 = none)
     private readonly Dictionary<nint, nint> _ompAddr = new();      // entity → ObjectMagicProperties (0 = none)
     private readonly Dictionary<nint, nint> _chestAddr = new();    // entity → Chest component (0 = none)
@@ -69,8 +73,9 @@ public sealed partial class Poe2Live
         uint Id, nint Address, System.Numerics.Vector2 Grid, Vector3 World, EntityCategory Category, string Metadata,
         int HpCur, int HpMax, bool Poi, byte Reaction, Rarity Rarity, bool Opened, bool IconComplete = false,
         IReadOnlyList<string>? Mods = null, string? ItemArt = null, bool ItemIdentified = true, string? ItemName = null,
-        string IconId = "", bool Done = false)
+        string IconId = "", bool Done = false, bool Targetable = true)
     {
+        // Targetable (positional): the game lets the player aim at it. Read for monsters only; true when it can't be told.
         // Done (positional): a fixed mechanic (SeenMemory.Fixed) already played. Those never set Opened / IconComplete: that hides
         // the marker, and this one stays, in gray.
         // IconId (positional): the MinimapIcons.dat id of the icon the game shows for it (ReadMinimapIconId); "" = none.
@@ -87,9 +92,15 @@ public sealed partial class Poe2Live
         // e.g. "Earthbound" — the price-lookup key (matches poe2scout IconUrl basename). Null for non-items
         // / not-yet-read. When set, Rarity carries the dropped item's rarity (Unique=3) for gating.
 
-        /// <summary>Monsters are "alive" only with positive HP; non-life entities are always shown.</summary>
-        public bool IsAlive => HpMax <= 0 || HpCur > 0;
+        /// <summary>Monsters are "alive" only with positive HP; other entities without a health pool are always shown. A monster
+        /// WITHOUT a pool is an effect filed under /Monsters/ (BeyondPortal, BloodBurstObject, volatile spawners…), never a target:
+        /// they appear where monsters die and stay for minutes, so counting them as alive left dots over the corpses (✓ live 2026-12-24).</summary>
+        public bool IsAlive => HpMax > 0 ? HpCur > 0 : Category != EntityCategory.Monster;
         public bool HasLife => HpMax > 0;
+        /// <summary>A hostile normal/magic "monster" the player can't hit: a tornado, a curse zone, a spirit. Rares and bosses don't count:
+        /// they keep their marker through the phases in which they can't be hit.</summary>
+        public bool IsUnkillable => Category == EntityCategory.Monster && !Targetable && !IsFriendly
+            && Rarity is not (Rarity.Rare or Rarity.Unique);
         /// <summary>GameHelper2 rule: friendly when (Reaction &amp; 0x7F) == 1.</summary>
         public bool IsFriendly => (Reaction & 0x7F) == 1;
         public float HpFraction => HpMax > 0 ? Math.Clamp((float)HpCur / HpMax, 0f, 1f) : 1f;
@@ -377,7 +388,7 @@ public sealed partial class Poe2Live
     {
         if (areaInstance != _entCacheKey)
         {
-            _renderAddr.Clear(); _lifeAddr.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear();
+            _renderAddr.Clear(); _lifeAddr.Clear(); _lifeMiss.Clear(); _targetAddr.Clear(); _targetMiss.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear();
             _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _iconId.Clear(); _iconIdMiss.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear(); _ritualShop = null;
             _entCacheKey = areaInstance;
         }
@@ -461,7 +472,7 @@ public sealed partial class Poe2Live
             var done = ReadMechanic(entity, meta, g, ref opened, ref iconComplete, ref iconId);
             dots.Add(new EntityDot(id, entity, g, wv, cat, meta, hpCur, hpMax,
                 poi, ReadReaction(entity), rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName,
-                iconId, done));
+                iconId, done, cat != EntityCategory.Monster || ReadTargetable(entity)));
         }
     }
 
@@ -512,7 +523,7 @@ public sealed partial class Poe2Live
     /// (the std::map key id no longer matches). Forces a fresh component re-resolve next read.</summary>
     private void EvictEntity(nint entity)
     {
-        _renderAddr.Remove(entity); _lifeAddr.Remove(entity); _posAddr.Remove(entity);
+        _renderAddr.Remove(entity); _lifeAddr.Remove(entity); _lifeMiss.Remove(entity); _targetAddr.Remove(entity); _targetMiss.Remove(entity); _posAddr.Remove(entity);
         _ompAddr.Remove(entity); _chestAddr.Remove(entity); _category.Remove(entity);
         _meta.Remove(entity); _iconAddr.Remove(entity); _iconId.Remove(entity); _iconIdMiss.Remove(entity); _rarity.Remove(entity); _mods.Remove(entity); _itemIdent.Remove(entity);
     }
@@ -972,13 +983,34 @@ public sealed partial class Poe2Live
         return _reader.TryReadStruct<byte>(pos + Poe2.Positioned.Reaction, out var b) ? b : (byte)0;
     }
 
+    private const int RetryFast = 8, RetryEvery = 32;   // passes: every one at first, then about once a second
+
+    /// <summary>A component address, cached once found. "None" is never final: a monster read while it is still being set up would stay
+    /// hidden for the whole area. Real effects never get the component, so the lookup is paced.</summary>
+    private nint RetriedComponent(nint entity, string name, Dictionary<nint, nint> found, Dictionary<nint, int> misses)
+    {
+        if (found.TryGetValue(entity, out var comp) && comp != 0) return comp;
+        var miss = misses.GetValueOrDefault(entity);
+        if (miss < RetryFast || miss % RetryEvery == 0) comp = ResolveComponent(entity, name);
+        found[entity] = comp;
+        if (comp == 0) misses[entity] = miss + 1; else misses.Remove(entity);
+        return comp;
+    }
+
+    /// <summary>Whether the player can aim at a monster. Until the flag has read 1 on some monster this always says yes: if a patch moves
+    /// the offset, the radar shows the effects again instead of hiding every enemy.</summary>
+    private bool ReadTargetable(nint entity)
+    {
+        var comp = RetriedComponent(entity, "Targetable", _targetAddr, _targetMiss);
+        if (comp == 0) return !_targetFlagSeen;
+        if (!_reader.TryReadStruct<byte>(comp + Poe2.Targetable.IsTargetable, out var flag) || flag > 1) return true;
+        if (flag == 1) _targetFlagSeen = true;
+        return flag == 1 || !_targetFlagSeen;
+    }
+
     private (int cur, int max) ReadHp(nint entity)
     {
-        if (!_lifeAddr.TryGetValue(entity, out var life))
-        {
-            life = ResolveComponent(entity, "Life");
-            _lifeAddr[entity] = life;
-        }
+        var life = RetriedComponent(entity, "Life", _lifeAddr, _lifeMiss);
         if (life == 0) return (0, 0);
         // Use the (possibly auto-relocated) Health offset so monster HP bars survive the same vital-
         // block drift the player vitals do. _healthOff == Poe2.Life.Health unless drift was detected.
@@ -1843,6 +1875,7 @@ public sealed partial class Poe2Live
     /// <summary>True for "/Monsters/" entities that aren't real fight targets (effects / summons).</summary>
     private static bool IsNonCombat(string meta) =>
         meta.Contains("MonsterMods", StringComparison.Ordinal) ||
+        meta.Contains("Tornado", StringComparison.OrdinalIgnoreCase) ||   // SandGolemancerTornado has a health pool (✓ live 2026-12-24)
         meta.Contains("Summoned", StringComparison.Ordinal) ||
         meta.Contains("/Daemon/", StringComparison.Ordinal) ||
         meta.Contains("Invisible", StringComparison.Ordinal);

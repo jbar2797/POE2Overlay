@@ -437,13 +437,12 @@ public static class Poe2
         public const int IsBoss = 0x27; // ⚠ INVALID — pointer high-byte, 0 even for a Unique boss; use Rarity
     }
 
-    /// <summary>Targetable component (name confirmed live: "Targetable"). ⚠ The fork's field offsets
-    /// did NOT validate: +0x18 read a constant 144 (0x90) across every monster (2026-06-03), so it is
-    /// NOT the IsTargetable bool. Offsets need rediscovery.</summary>
+    /// <summary>Targetable component. ✓ live 2026-12-24 over 1981 hostile monsters: 1 on everything the player could hit (corpses too),
+    /// on closed chests (0 once opened) and on shrines; 0 on daemons, tormented spirits and pets. Pure effects may have no component.</summary>
     public static class Targetable
     {
-        public const int Attackable   = 0x17; // ⚠ unconfirmed (read 0); likely wrong
-        public const int IsTargetable = 0x18; // ⚠ INVALID — read constant 144, not a bool; rediscover
+        public const int IsTargetable       = 0x69; // ✓ byte bool
+        public const int IsTargetedByPlayer = 0x6B; // ✓ byte bool: 1 only on what the player is aiming at
     }
 
     /// <summary>Pathfinding component (name confirmed live: "Pathfinding"). BaseSpeed PLAUSIBLE —
