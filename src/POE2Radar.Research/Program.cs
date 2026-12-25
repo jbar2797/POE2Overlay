@@ -66,6 +66,9 @@ if (HasFlag(args, "--aob"))
 if (HasFlag(args, "--verify-fields"))
     return POE2Radar.Research.RecoveryVerify.Run(process, reader);
 
+if (HasFlag(args, "--terrain-heights"))
+    return POE2Radar.Research.TerrainHeights.Run(process, reader, TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "terrain-heights"), TryGetIntArg(args, "--secs") ?? 10);
+
 if (HasFlag(args, "--smoke"))
     return RecoveryVerify.Smoke(process, reader, HasFlag(args, "--core-only"));
 

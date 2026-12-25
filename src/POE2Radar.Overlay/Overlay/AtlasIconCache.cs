@@ -16,7 +16,7 @@ namespace POE2Radar.Overlay;
 ///
 /// <para>The overlay's render target is a stable <c>ID2D1DCRenderTarget</c> (it binds a DC per frame
 /// rather than living on a swapchain), so bitmaps created from it stay valid across window resizes —
-/// no device-loss recreation dance needed, same as <see cref="TerrainBitmap"/>.</para>
+/// no device-loss recreation dance needed, same as <see cref="TerrainLayer"/>.</para>
 /// </summary>
 public sealed class AtlasIconCache : IDisposable
 {

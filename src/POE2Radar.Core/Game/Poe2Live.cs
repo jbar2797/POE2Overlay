@@ -132,6 +132,24 @@ public sealed partial class Poe2Live
     public sealed record TerrainData(byte[] Walkable, int Width, int Height)
     {
         public ulong Signature { get; init; }
+
+        /// <summary>Height of the ground per cell, in <see cref="GroundHeight.Unit"/>s; null when it can't be read (the map is then drawn flat).</summary>
+        public short[]? Height16 { get; init; }
+
+        /// <summary>The outline of the walkable ground (<see cref="Pathfinding.MapOutline"/>), worked out by whoever read the terrain.</summary>
+        public IReadOnlyList<System.Numerics.Vector2[]> Outline { get; init; } = [];
+
+        /// <summary>How far, in cells along X and along Y, the ground's height moves a point on the map. Smooth between cells.</summary>
+        public float Lift(System.Numerics.Vector2 p)
+        {
+            if (Height16 is not { } high || !(p.X >= 0f && p.Y >= 0f && p.X < Width && p.Y < Height)) return 0f;
+            float x = Math.Clamp(p.X - 0.5f, 0f, Width - 1), y = Math.Clamp(p.Y - 0.5f, 0f, Height - 1);
+            int x0 = (int)x, y0 = (int)y, x1 = Math.Min(x0 + 1, Width - 1), y1 = Math.Min(y0 + 1, Height - 1);
+            float fx = x - x0, fy = y - y0;
+            var top = high[y0 * Width + x0] * (1f - fx) + high[y0 * Width + x1] * fx;
+            var low = high[y1 * Width + x0] * (1f - fx) + high[y1 * Width + x1] * fx;
+            return (top * (1f - fy) + low * fy) * GroundHeight.UnitInCells * 0.5f;
+        }
     }
 
     /// <summary>Resolve the in-game chain. Returns false during loading / character select.</summary>
@@ -1341,7 +1359,45 @@ public sealed partial class Poe2Live
                 walk[y * width + x] = (byte)(nibble != 0 ? 1 : 0);
             }
         }
-        return new TerrainData(walk, width, rows) { Signature = HashTerrain(raw, raw.Length, bytesPerRow) };
+        // Two cells share a byte: with an odd number of columns the last one is filler, marked walkable from top to bottom.
+        if (TryTileTable(terrain, out var tiles, out _, out _) && width - tiles * GroundHeight.Side == 1)
+            for (var y = 0; y < rows; y++) walk[y * width + width - 1] = 0;
+        var data = new TerrainData(walk, width, rows) { Signature = HashTerrain(raw, raw.Length, bytesPerRow), Height16 = GroundHeights(terrain, width, rows) };
+        return data with { Outline = Pathfinding.MapOutline.Trace(data) };
+    }
+
+    /// <summary>The height of every cell (<see cref="GroundHeight"/>), or null when the tiles don't match the grid.</summary>
+    private short[]? GroundHeights(nint terrain, int width, int rows)
+    {
+        const int side = GroundHeight.Side;
+        if (!TryTileTable(terrain, out var tilesX, out var first, out var count) || count % tilesX != 0) return null;
+        var tilesY = count / tilesX;
+        // The grid may be a cell wider than its tiles: two cells share a byte.
+        if (width - tilesX * side is < 0 or >= side || rows - tilesY * side is < 0 or >= side) return null;
+        var tiles = new byte[count * Poe2.TileStructureSize];
+        if (_reader.TryReadBytes(first, tiles) != tiles.Length) return null;
+        var kinds = new Dictionary<long, byte[]>(); var high = new short[width * rows];
+        for (var i = 0; i < count; i++)
+        {
+            var at = i * Poe2.TileStructureSize; var kind = BitConverter.ToInt64(tiles, at + Poe2.TileStructure.SubTileDetailsPtr);
+            if (!kinds.TryGetValue(kind, out var data))
+            {
+                data = [];
+                if (Ptr((nint)kind) is var from && from != 0 && _reader.TryReadStruct<nint>((nint)kind + 8, out var to) && (long)to - from is > 0 and <= 0x1000 and var n)
+                {
+                    data = new byte[n];
+                    if (_reader.TryReadBytes(from, data) != data.Length) data = [];
+                }
+                kinds[kind] = data;
+            }
+            int level = BitConverter.ToInt16(tiles, at + Poe2.TileStructure.TileHeight), turn = tiles[at + Poe2.TileStructure.RotationSelector];
+            if (level == 0 && data.Length == 0) continue;
+            int left = (int)(i % tilesX) * side, top = (int)(i / tilesX) * side;
+            for (var y = 0; y < side; y++)
+                for (var x = 0; x < side; x++)
+                    high[(top + y) * width + left + x] = (short)(level + GroundHeight.Value(data, GroundHeight.Turned(turn, x, y)));
+        }
+        return high;
     }
 
     private byte[] _sigBuf = Array.Empty<byte>();

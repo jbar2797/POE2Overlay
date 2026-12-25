@@ -125,7 +125,9 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   cost of each offer, deferred ones, hourglass on), `RitualPlanner.cs` is the rule (pure logic), `RadarApp.UpdateRitualRewards` prices and plans,
   `Overlay/RitualGuide.cs` writes the text. Probes with the window open: Research `--ritual-shop` (what we read), `--ritual-cost N` (finds the cost field again
   from one known cost), `--ritual-watch --out dir` (records every change).
-- `Overlay/TerrainBitmap.cs` — bakes the walkable grid into a bitmap, rebuilt per area.
+- `Overlay/TerrainLayer.cs` — the outline and the wash of the ground on the large map, painted on a sheet larger than the window that moves with the player. The outline must cover the
+  game's own (3 to 4 px wide at 1440p), so it needs the height of the ground: `Core/Game/GroundHeight.cs` (tile height + sub-tile data, 8 turns; ✓ live 2026-12-24) and `Core/Pathfinding/MapOutline.cs` (where
+  the line goes), both worked out in `Poe2Live.Terrain`. Every marker goes through `OverlayRenderer.Project`, which adds the height. Two outlines on the map after a patch = check with Research `--terrain-heights`.
 - `Web/ApiServer.cs` — read-only HTTP API on `localhost:7777` (`/state`, `/entities`, `/landmarks`,
   `/api/icons` — the icon library for the dashboard's SVG-preview shape pickers).
 - `Overlay/PanelWindow.cs` — the control panel's window: raw Win32 + WebView2 (Core only, no WinForms/WPF) on its own

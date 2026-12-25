@@ -2,6 +2,14 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## 0.28.3 (2026-12-24)
+
+### Fixed
+
+- **One outline on the map instead of two.** The radar drew the map flat while the game raises it with the ground, so the two drifted apart as you explored. The radar now follows the height of the ground, and its outline lies exactly over the game's and covers it. Icons and routes follow the ground too.
+- The outline is smooth and has the same width at any zoom. If you never changed the color of the walls, it is solid now.
+- On some maps a straight line ran along the edge of the map. It is gone.
+
 ## 0.28.2 (2026-12-24)
 
 ### Changed

@@ -498,10 +498,10 @@ public static class Poe2
     public const int TileStructureSize = 0x38;
     public static class TileStructure
     {
-        public const int SubTileDetailsPtr = 0x00; // pointer
+        public const int SubTileDetailsPtr = 0x00; // ✓ → StdVector of height data (GroundHeight), 2026-12-24
         public const int TgtFilePtr        = 0x08; // ✓ → TgtFileStruct
-        public const int TileHeight        = 0x30; // short
-        public const int RotationSelector  = 0x36; // byte
+        public const int TileHeight        = 0x30; // ✓ short, in GroundHeight units
+        public const int RotationSelector  = 0x36; // ✓ byte, 0-3 turned, 4-7 mirrored (GroundHeight.Turned)
     }
 
     public static class TgtFileStruct

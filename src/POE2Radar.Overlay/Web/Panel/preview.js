@@ -68,7 +68,8 @@ function mapSvg() {
       if (!floor(x - 1, y)) walls.push(`M${a}L${e}`);
     }));
     g.push(svg('path', { d: cells.join(''), fill: value('terrain.interiorColor'), 'fill-opacity': value('terrain.interiorOpacity') }),
-      svg('path', { d: walls.join(''), stroke: value('terrain.edgeColor'), 'stroke-opacity': value('terrain.edgeOpacity'), 'stroke-width': 1.6, 'stroke-linecap': 'round' }));
+      svg('path', { d: walls.join(''), stroke: '#0e1114', 'stroke-opacity': value('terrain.edgeOpacity'), 'stroke-width': 4.4, 'stroke-linecap': 'round' }),   // like TerrainLayer: a dark edge under the line
+      svg('path', { d: walls.join(''), stroke: value('terrain.edgeColor'), 'stroke-opacity': value('terrain.edgeOpacity'), 'stroke-width': 2, 'stroke-linecap': 'round' }));
   }
   const boss = isOn('mapBossLandmarks');
   if (isOn('showNavPaths')) g.push(svg('path', { d: smooth(ROUTE.map(([x, y]) => at(x + 0.5, y + 0.5))), fill: 'none', stroke: '#6fc1d6', 'stroke-width': 2.4, 'stroke-linejoin': 'round' }));
