@@ -1687,7 +1687,7 @@ public sealed class OverlayRenderer : IDisposable
     private static string? TargetIcon(RenderContext ctx, NavTarget t) => ctx.GameIcons ? GameIcons.ForPath(t.MatchKey) : null;
 
     /// <summary>Side in pixels of a game icon for a rule size (the 2–14 px radius the drawn shapes use).</summary>
-    private float IconSide(RenderContext ctx, float size) => (14f + size * 2.7f) * _pen!.S * ctx.GameIconScale;
+    private float IconSide(RenderContext ctx, float size) => (10f + size * 1.9f) * _pen!.S * ctx.GameIconScale;
 
     /// <summary>Game icon centred on a point; false when that icon isn't available. Not pixel-snapped: markers glide with the map.</summary>
     private bool DrawGameIcon(ID2D1RenderTarget rt, string name, NumVec2 p, float side, float opacity = 1f, bool gray = false)
