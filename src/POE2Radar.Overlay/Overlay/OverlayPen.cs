@@ -55,10 +55,13 @@ internal sealed class OverlayPen : IDisposable
         catch (Exception ex) { Console.Error.WriteLine($"Overlay fonts failed to load (using Segoe UI): {ex.Message}"); }
     }
 
-    /// <summary>Call once per frame: follows the game window's height.</summary>
-    public void Fit(int windowHeight)
+    /// <summary>Size of a window over 1080p. The game sizes its interface by the height; in a window narrower than 4:3 the width decides, or the panels would not fit.</summary>
+    public static float WindowScale(int width, int height) => MathF.Min(height / 1080f, width / 1440f);
+
+    /// <summary>Call once per frame: follows the game window's size.</summary>
+    public void Fit(int windowWidth, int windowHeight)
     {
-        var s = Math.Clamp(windowHeight / 1080f, 0.85f, 2.5f);
+        var s = Math.Clamp(WindowScale(windowWidth, windowHeight), 0.85f, 4f);
         if (s == S) return;
         S = s;
         ClearText();

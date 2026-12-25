@@ -206,6 +206,8 @@ public sealed record RenderContext(
     bool Active,            // PoE2 is the foreground window — draw nothing when false
     int WindowWidth,
     int WindowHeight,
+    // Empty pixels at each side of the game's interface in a very wide window: where its HUD starts.
+    float UiMargin,
     NumVec2 PlayerGrid,
     // Live (render-rate) player world position incl. Z; anchors the world-ground guidance line at the
     // player's feet. Null when unavailable (not in game / read failed). NOT from the entity list (the

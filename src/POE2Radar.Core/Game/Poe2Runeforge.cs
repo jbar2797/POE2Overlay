@@ -133,33 +133,17 @@ public sealed class Poe2Runeforge
         _reader.TryReadStruct<float>(row + Poe2.UiElement.LocalScaleMul, out var mul);
         _reader.TryReadStruct<float>(row + Poe2.UiElement.SizeW, out var uw);
         _reader.TryReadStruct<float>(row + Poe2.UiElement.SizeH, out var uh);
-        var (sw, sh) = ScaleValue(idx, mul, winW, winH);
+        var ui = UiLayout.Read(_reader, winW, winH);
+        var (sw, sh) = ui.Scale(idx, mul);
         if (sw <= 0f || sh <= 0f) return false;
-        var p = UnscaledPos(row, 0, scroll, winW, winH);
+        var p = UnscaledPos(row, 0, scroll, ui);
         if (!float.IsFinite(p.X) || !float.IsFinite(p.Y)) return false;
-        pos = new NumVec2(p.X * sw, p.Y * sh);
+        pos = new NumVec2(ui.Margin + p.X * sw, p.Y * sh);
         size = new NumVec2(uw * sw, uh * sh);
         return size.X > 1f && size.Y > 1f;
     }
 
-    /// <summary>v1 = winW/2560, v2 = winH/1600; ScaleIndex selects which axis scale(s) apply (1→(v1,v1),
-    /// 2→(v2,v2), 3→(v1,v2), else uniform <paramref name="mul"/>). Mirrors GameHelper's ScaleValue.</summary>
-    private static (float w, float h) ScaleValue(byte idx, float mul, float winW, float winH)
-    {
-        if (mul == 0f) mul = 1f;
-        var v1 = winW / (float)Poe2.UiElement.BaseResW;
-        var v2 = winH / (float)Poe2.UiElement.BaseResH;
-        float w = mul, h = mul;
-        switch (idx)
-        {
-            case 1: w *= v1; h *= v1; break;
-            case 2: w *= v2; h *= v2; break;
-            case 3: w *= v1; h *= v2; break;
-        }
-        return (w, h);
-    }
-
-    private NumVec2 UnscaledPos(nint el, int depth, NumVec2 scroll, float winW, float winH)
+    private NumVec2 UnscaledPos(nint el, int depth, NumVec2 scroll, in UiLayout ui)
     {
         _reader.TryReadStruct<float>(el + Poe2.UiElement.RelativePos, out var lx);
         _reader.TryReadStruct<float>(el + Poe2.UiElement.RelativePos + 4, out var ly);
@@ -167,7 +151,7 @@ public sealed class Poe2Runeforge
         var parent = Ptr(el + Poe2.UiElement.Parent);
         if (parent == 0 || depth >= 64) return local;
 
-        var parentPos = UnscaledPos(parent, depth + 1, scroll, winW, winH);
+        var parentPos = UnscaledPos(parent, depth + 1, scroll, ui);
 
         if (_reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags)
             && (flags & (1u << Poe2.UiElement.FlagModifyPosBit)) != 0)
@@ -186,8 +170,8 @@ public sealed class Poe2Runeforge
         _reader.TryReadStruct<float>(parent + Poe2.UiElement.LocalScaleMul, out var pMul);
         if (pIdx == elIdx && pMul == elMul) return parentPos + local;
 
-        var (psw, psh) = ScaleValue(pIdx, pMul, winW, winH);
-        var (msw, msh) = ScaleValue(elIdx, elMul, winW, winH);
+        var (psw, psh) = ui.Scale(pIdx, pMul);
+        var (msw, msh) = ui.Scale(elIdx, elMul);
         if (msw == 0f || msh == 0f) return parentPos + local;
         return new NumVec2(parentPos.X * psw / msw + local.X, parentPos.Y * psh / msh + local.Y);
     }

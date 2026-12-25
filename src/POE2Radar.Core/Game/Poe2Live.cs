@@ -1477,11 +1477,12 @@ public sealed partial class Poe2Live
         // Size as ONE atomic 8-byte read (W,H contiguous at 0x288/0x28C) — never split into two reads, or a
         // mid-update read tears W from one frame and H from another.
         _reader.TryReadStruct<System.Numerics.Vector2>(el + Poe2.UiElement.SizeW, out var sz);
-        var (sw, sh) = UiScaleValue(idx, mul, winW, winH);
+        var ui = UiLayout.Read(_reader, winW, winH);
+        var (sw, sh) = ui.Scale(idx, mul);
         if (sw <= 0f || sh <= 0f) return false;
-        var (px, py) = UiUnscaledPos(el, 0, winW, winH, rescale);
+        var (px, py) = UiUnscaledPos(el, 0, ui, rescale);
         if (!float.IsFinite(px) || !float.IsFinite(py)) return false;
-        x = px * sw; y = py * sh; w = sz.X * sw; h = sz.Y * sh;
+        x = ui.Margin + px * sw; y = py * sh; w = sz.X * sw; h = sz.Y * sh;
         return w > 1f && h > 1f;
     }
 
@@ -1502,29 +1503,12 @@ public sealed partial class Poe2Live
         x = v.X; y = v.Y; return true;
     }
 
-    /// <summary>v1 = winW/2560, v2 = winH/1600; ScaleIndex picks which axis scale(s) apply (1→(v1,v1),
-    /// 2→(v2,v2), 3→(v1,v2), else uniform mul). Mirrors GameHelper's ScaleValue / Poe2Runeforge.</summary>
-    private static (float w, float h) UiScaleValue(byte idx, float mul, float winW, float winH)
-    {
-        if (mul == 0f) mul = 1f;
-        var v1 = winW / (float)Poe2.UiElement.BaseResW;
-        var v2 = winH / (float)Poe2.UiElement.BaseResH;
-        float w = mul, h = mul;
-        switch (idx)
-        {
-            case 1: w *= v1; h *= v1; break;
-            case 2: w *= v2; h *= v2; break;
-            case 3: w *= v1; h *= v2; break;
-        }
-        return (w, h);
-    }
-
     /// <summary>Parent-chain accumulated UNSCALED position: relPos + parent position, plus this element's
     /// PositionModifier when its flag <c>0x0A</c> is set. SIMPLE add (no cross-scale rescale) — this is the
     /// form validated for loot tags by Research <c>--lootcursor</c>. (The runeforge panel's
     /// <see cref="Poe2Runeforge"/> keeps a rescale branch, but its rows share their parents' scale so it
     /// never fires; loot tags DO cross scale indices, where the rescale mis-positioned them.)</summary>
-    private (float x, float y) UiUnscaledPos(nint el, int depth, float winW, float winH, bool rescale)
+    private (float x, float y) UiUnscaledPos(nint el, int depth, in UiLayout ui, bool rescale)
     {
         // RelativePos as ONE atomic 8-byte read (X,Y contiguous). Splitting it into two float reads tears
         // X from one frame and Y from the next while the game is repositioning a world-anchored loot label
@@ -1534,7 +1518,7 @@ public sealed partial class Poe2Live
         var parent = Ptr(el + Poe2.UiElement.Parent);
         if (parent == 0 || depth >= 64) return (rel.X, rel.Y);
 
-        var (ppx, ppy) = UiUnscaledPos(parent, depth + 1, winW, winH, rescale);
+        var (ppx, ppy) = UiUnscaledPos(parent, depth + 1, ui, rescale);
 
         if (_reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags)
             && (flags & (1u << Poe2.UiElement.FlagModifyPosBit)) != 0)
@@ -1544,16 +1528,16 @@ public sealed partial class Poe2Live
         }
         if (rescale)
         {
-            var (pw, ph) = ScaleOf(parent); var (w, h) = ScaleOf(el);
+            var (pw, ph) = ScaleOf(parent, ui); var (w, h) = ScaleOf(el, ui);
             if (w > 0f && h > 0f) { ppx *= pw / w; ppy *= ph / h; }
         }
         return (ppx + rel.X, ppy + rel.Y);
 
-        (float w, float h) ScaleOf(nint e)
+        (float w, float h) ScaleOf(nint e, in UiLayout layout)
         {
             _reader.TryReadStruct<byte>(e + Poe2.UiElement.ScaleIndex, out var idx);
             _reader.TryReadStruct<float>(e + Poe2.UiElement.LocalScaleMul, out var mul);
-            return UiScaleValue(idx, mul, winW, winH);
+            return layout.Scale(idx, mul);
         }
     }
 

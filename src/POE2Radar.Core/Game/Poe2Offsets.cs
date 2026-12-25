@@ -554,7 +554,7 @@ public static class Poe2
         public const int Name           = 0x98;  // ✓ 1.0: inline std::wstring element name ("HUDRight", "expedition_hud_display") — Research --ui-strings-dump 2026-12-19
         // Full visibility is hierarchical: an element is shown iff its own bit 0x0B AND every
         // ancestor's bit are set. Walk Parent (+0xB8) up to the root.
-        // Screen geometry (GH2 UiElementBaseFuncs): v1 = winW/2560, v2 = winH/1600 (BaseResolution
+        // Screen geometry (GH2 UiElementBaseFuncs, see UiLayout for the side margin): v1 = (winW - 2*margin)/2560, v2 = winH/1600 (BaseResolution
         // 2560×1600). ScaleValue(ScaleIndex, LocalScaleMul): idx1→(v1,v1) idx2→(v2,v2) idx3→(v1,v2),
         // else (mul,mul). screenPos = unscaledParentChainPos × ScaleValue; screenSize = UnscaledSize × ScaleValue.
         public const double BaseResW = 2560.0;

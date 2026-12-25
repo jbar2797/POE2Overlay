@@ -79,7 +79,7 @@ public sealed class OverlayRenderer : IDisposable
         rt.BeginDraw();
         rt.Clear(new Color4(0f, 0f, 0f, 0f));
         rt.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Grayscale;
-        _pen!.Fit(ctx.WindowHeight);
+        _pen!.Fit(ctx.WindowWidth, ctx.WindowHeight);
         try
         {
             // Draw nothing unless PoE2 is the foreground window — so the overlay never shows
@@ -161,6 +161,7 @@ public sealed class OverlayRenderer : IDisposable
         float W = ctx.WindowWidth, H = ctx.WindowHeight;
         bool On(NumVec2 p, float m) => p.X >= -m && p.X <= W + m && p.Y >= -m && p.Y <= H + m;
 
+        var size = _pen!.S;
         var green = Skin.Good;
         var gold = Skin.Wait;
 
@@ -196,7 +197,7 @@ public sealed class OverlayRenderer : IDisposable
                     // Left of the node, clear of the largest ring (Nearest-only focus ring + halo ≈ 20 px) and
                     // mirroring the map-name chip on the right — above the node it was cut by the focus ring.
                     var ht = ar.Hops.ToString(CultureInfo.InvariantCulture);
-                    _pen!.Chip(ht, tgt.X - 24f - _pen.ChipWidth(ht), tgt.Y - _pen.ChipHeight * 0.5f, Skin.Ivory);
+                    _pen!.Chip(ht, tgt.X - _pen.U(24) - _pen.ChipWidth(ht), tgt.Y - _pen.ChipHeight * 0.5f, Skin.Ivory);
                 }
             }
         }
@@ -213,18 +214,18 @@ public sealed class OverlayRenderer : IDisposable
         }
 
         // START (green disc) + END (gold ring) markers — drawn whenever set, even before a path exists.
-        if (start is { } s) { var p = Proj(s); _bStyle!.Color = green; rt.DrawEllipse(new Ellipse(p, 8f, 8f), _bStyle, 3f); rt.DrawEllipse(new Ellipse(p, 3f, 3f), _bStyle, 2f); }
-        if (end is { } e) { var p = Proj(e); _bStyle!.Color = gold; rt.DrawEllipse(new Ellipse(p, 11f, 11f), _bStyle, 3f); rt.DrawEllipse(new Ellipse(p, 4f, 4f), _bStyle, 2f); }
+        if (start is { } s) { var p = Proj(s); _bStyle!.Color = green; rt.DrawEllipse(new Ellipse(p, 8f * size, 8f * size), _bStyle, 3f * size); rt.DrawEllipse(new Ellipse(p, 3f * size, 3f * size), _bStyle, 2f * size); }
+        if (end is { } e) { var p = Proj(e); _bStyle!.Color = gold; rt.DrawEllipse(new Ellipse(p, 11f * size, 11f * size), _bStyle, 3f * size); rt.DrawEllipse(new Ellipse(p, 4f * size, 4f * size), _bStyle, 2f * size); }
 
         // "YOU ARE HERE" — the player's current atlas node (improvement 1): a cyan double-ring with a dark
         // outline + filled centre so it reads as the route origin regardless of the tile underneath.
         if (current is { } cur)
         {
             var p = Proj(cur);
-            _bStyle!.Color = new Color4(0f, 0f, 0f, 0.7f); rt.DrawEllipse(new Ellipse(p, 11f, 11f), _bStyle, 4.5f);
+            _bStyle!.Color = new Color4(0f, 0f, 0f, 0.7f); rt.DrawEllipse(new Ellipse(p, 11f * size, 11f * size), _bStyle, 4.5f * size);
             _bStyle.Color = Skin.Blue;
-            rt.DrawEllipse(new Ellipse(p, 11f, 11f), _bStyle, 2.5f);
-            rt.FillEllipse(new Ellipse(p, 3f, 3f), _bStyle);
+            rt.DrawEllipse(new Ellipse(p, 11f * size, 11f * size), _bStyle, 2.5f * size);
+            rt.FillEllipse(new Ellipse(p, 3f * size, 3f * size), _bStyle);
         }
     }
 
@@ -309,7 +310,7 @@ public sealed class OverlayRenderer : IDisposable
         float h0 = ctx.AtlasScale, h1 = ctx.AtlasShearX, h2 = ctx.AtlasOffX,
               h3 = ctx.AtlasShearY, h4 = ctx.AtlasScaleY, h5 = ctx.AtlasOffY,
               h6 = ctx.AtlasPersX, h7 = ctx.AtlasPersY;
-        float ccx = W * 0.5f, ccy = H * 0.5f;
+        float ccx = W * 0.5f, ccy = H * 0.5f, k = _pen!.S;      // k: the sizes below are for 1080p
         foreach (var n in marks)
         {
             var w = h6 * n.X + h7 * n.Y + 1f;
@@ -338,33 +339,33 @@ public sealed class OverlayRenderer : IDisposable
                 // Biome (when enabled) is conveyed by the CENTRE-DOT colour rather than a second full ring,
                 // so a tracked node reads as a single target instead of a stack of concentric rings. Primary
                 // targets (ring/arrow rules) are drawn a touch larger than nav-only route endpoints.
-                var r = n.Star ? 20f : focus ? 16f : dim ? 8f : (n.Selected || n.Arrow) ? 12f : 9f;
+                var r = (n.Star ? 20f : focus ? 16f : dim ? 8f : (n.Selected || n.Arrow) ? 12f : 9f) * k;
                 if (focus)
                 {
                     _bStyle!.Color = new Color4(1f, 1f, 1f, 0.9f);
-                    rt.DrawEllipse(new Ellipse(c, r + 3.5f, r + 3.5f), _bStyle, 1.5f);
+                    rt.DrawEllipse(new Ellipse(c, r + 3.5f * k, r + 3.5f * k), _bStyle, 1.5f * k);
                 }
                 _bStyle!.Color = col;
-                rt.DrawEllipse(new Ellipse(c, r, r), _bStyle, focus ? 4f : dim ? 1.5f : 2.5f);
+                rt.DrawEllipse(new Ellipse(c, r, r), _bStyle, (focus ? 4f : dim ? 1.5f : 2.5f) * k);
                 _bStyle.Color = ctx.AtlasBiomeBorder ? BiomeColor(n.Biome) : col;
-                rt.FillEllipse(new Ellipse(c, 3f, 3f), _bStyle);
+                rt.FillEllipse(new Ellipse(c, 3f * k, 3f * k), _bStyle);
             }
             else if (ctx.AtlasDrawAll && n.IconType > 0) // DEBUG (AtlasDrawAll): content-tag element
             {
                 _bStyle!.Color = new Color4(1f, 0.9f, 0.2f, 0.9f);
-                rt.DrawEllipse(new Ellipse(c, 7f, 7f), _bStyle, 2f);
+                rt.DrawEllipse(new Ellipse(c, 7f * k, 7f * k), _bStyle, 2f * k);
             }
             else if (ctx.AtlasDrawAll && n.Visited)
             {
                 _bStyle!.Color = new Color4(1f, 0.2f, 1f, 1f);
-                rt.DrawEllipse(new Ellipse(c, 16f, 16f), _bStyle, 3f);
-                rt.DrawEllipse(new Ellipse(c, 8f, 8f), _bStyle, 2f);
+                rt.DrawEllipse(new Ellipse(c, 16f * k, 16f * k), _bStyle, 3f * k);
+                rt.DrawEllipse(new Ellipse(c, 8f * k, 8f * k), _bStyle, 2f * k);
             }
             else if (ctx.AtlasDrawAll)
             {
                 _bStyle!.Color = n.HasContent ? new Color4(1f, 0.62f, 0.26f, 0.95f)
                                : new Color4(0.43f, 0.91f, 0.53f, 0.85f);
-                rt.DrawEllipse(new Ellipse(c, 11f, 11f), _bStyle, 2f);
+                rt.DrawEllipse(new Ellipse(c, 11f * k, 11f * k), _bStyle, 2f * k);
             }
 
             // #5 content icons: drawn in a row above the node, but ONLY on FOGGED nodes (the game already
@@ -373,16 +374,17 @@ public sealed class OverlayRenderer : IDisposable
             if (ctx.AtlasContentIcons && !n.Visible && n.ContentIcons is { Count: > 0 } && _atlasIcons != null)
             {
                 float ringR = (n.Selected || n.Arrow) ? 12f : (n.Nav ? 9f : (ctx.AtlasDrawAll ? 11f : 0f));
-                DrawAtlasContentIcons(rt, n.ContentIcons, sx, sy - ringR, ctx.AtlasContentIconSize);
+                ringR *= k;
+                DrawAtlasContentIcons(rt, n.ContentIcons, sx, sy - ringR, ctx.AtlasContentIconSize * k);
             }
 
             // Fog label: small "Map · headline" text centred under a FOGGED node (local visible bit off). Skipped
             // when the node already carries the regular label chip (tracked/nav/arrow) so text never doubles up.
             if ((ctx.AtlasFogLabels || n.Rumour) && !n.Visible && n.Label == null && !string.IsNullOrEmpty(n.FogLabel))
-                SmallChip(n.FogLabel!, sx, sy + 8f, n.Rumour ? ColRumour : Skin.Ivory2);
+                SmallChip(n.FogLabel!, sx, sy + 8f * k, n.Rumour ? ColRumour : Skin.Ivory2);
 
             var label = n.Label ?? (ctx.AtlasDrawAll && n.IconType > 0 ? n.IconType.ToString() : null);
-            if (label != null) _pen!.Chip(label, sx + (n.Star ? 30f : 22f), sy - _pen.ChipHeight * 0.5f, Skin.Ivory, n.Star);   // just right of the ring
+            if (label != null) _pen!.Chip(label, sx + (n.Star ? 30f : 22f) * k, sy - _pen.ChipHeight * 0.5f, Skin.Ivory, n.Star);   // just right of the ring
         }
     }
 
@@ -396,11 +398,11 @@ public sealed class OverlayRenderer : IDisposable
         var cnt = 0;
         foreach (var bn in basenames) if (_atlasIcons!.Get(rt, bn) != null) cnt++;
         if (cnt == 0) return;
-        const float gap = 3f;
+        var pen = _pen!; float gap = pen.U(3), side = pen.U(4);
         float totalW = cnt * iconH + (cnt - 1) * gap;
         float ix = cx - totalW * 0.5f;
-        float iy = topY - iconH - 5f;
-        _pen!.Fill(new Vortice.RawRectF(ix - 4f, iy - 3f, ix + totalW + 4f, iy + iconH + 3f), Skin.Plate.Fade(0.85f), 4f);
+        float iy = topY - iconH - pen.U(5);
+        pen.Fill(new Vortice.RawRectF(ix - side, iy - gap, ix + totalW + side, iy + iconH + gap), Skin.Plate.Fade(0.85f), side);
         foreach (var bn in basenames)
         {
             var bmp = _atlasIcons!.Get(rt, bn);
@@ -555,7 +557,7 @@ public sealed class OverlayRenderer : IDisposable
         float dx = sx - cx, dy = sy - cy;
         float len = MathF.Sqrt(dx * dx + dy * dy); if (len < 1f) return;
         float ux = dx / len, uy = dy / len;
-        const float margin = 46f;
+        float margin = _pen!.U(46);
         float tX = MathF.Abs(ux) > 1e-4f ? (W * 0.5f - margin) / MathF.Abs(ux) : 1e9f;
         float tY = MathF.Abs(uy) > 1e-4f ? (H * 0.5f - margin) / MathF.Abs(uy) : 1e9f;
         float t = MathF.Min(tX, tY);
@@ -568,7 +570,7 @@ public sealed class OverlayRenderer : IDisposable
         {
             // Pull the label fully on-screen (inset from the arrow toward centre) and back it with a chip so
             // it stays readable over the map art and doesn't clip off the edge like the bare text did.
-            float lw = _pen!.ChipWidth(label), lh = _pen.ChipHeight;
+            float lw = _pen.ChipWidth(label), lh = _pen.ChipHeight;
             var back = (size + 10f) * _pen.S + MathF.Abs(ux) * lw * 0.5f + MathF.Abs(uy) * lh * 0.5f;     // clear of the arrowhead
             var lx = Math.Clamp(ex - ux * back - lw * 0.5f, 2f, MathF.Max(2f, W - lw - 2f));
             var ly = Math.Clamp(ey - uy * back - lh * 0.5f, 2f, H - lh - 2f);
@@ -588,25 +590,22 @@ public sealed class OverlayRenderer : IDisposable
     {
         if (ctx.CameraMatrix is not { } m || ctx.HpBarTargets is not { Count: > 0 } bars) return;
         float W = ctx.WindowWidth, H = ctx.WindowHeight;
-        var hb = ctx.HpBars;
-        var bh = hb.Height;
+        var view = new WorldProjection(m, W, H);
+        var hb = ctx.HpBars; var s = _pen!.S;      // sizes and distances are for 1080p
+        var bh = hb.Height * s;
         // All the expensive per-entity decisions (rarity gate, rule resolve, colour parse) were done at
         // world rate in RadarApp.BuildHpSpecs; here we only project the LIVE position (refreshed this frame
         // so the bar tracks the moving mob) and fill. fill/border are pre-packed 0xAARRGGBB.
         foreach (var t in bars)
         {
             var w = t.World;
-            var cw = w.X*m[3] + w.Y*m[7] + w.Z*m[11] + m[15];
-            if (cw <= 0.0001f) continue;
-            var cx = w.X*m[0] + w.Y*m[4] + w.Z*m[8] + m[12];
-            var cy = w.X*m[1] + w.Y*m[5] + w.Z*m[9] + m[13];
-            var sx = (cx/cw/2f + 0.5f) * W;
-            var sy = (0.5f - cy/cw/2f) * H;
+            if (view.Project(w.X, w.Y, w.Z) is not { } at) continue;
+            float sx = at.X, sy = at.Y;
             if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
 
-            var bw = t.Width;
-            var bx = sx - bw / 2f + hb.OffsetX;
-            var by = sy + hb.OffsetY; // OffsetY is relative to the mob (negative = above)
+            var bw = t.Width * s;
+            var bx = sx - bw / 2f + hb.OffsetX * s;
+            var by = sy + hb.OffsetY * s; // OffsetY is relative to the mob (negative = above)
             var barRect = new Vortice.RawRectF(bx, by, bx + bw, by + bh);
             _pen!.Fill(new Vortice.RawRectF(bx - 1f, by - 1f, bx + bw + 1f, by + bh + 1f), Skin.Steel.Fade(0.85f), 2f);
             _bStyle!.Color = t.Frac < 0.3f ? ColLowHp : ColorFromU(t.Fill);
@@ -614,7 +613,7 @@ public sealed class OverlayRenderer : IDisposable
             if (t.BorderWidth > 0f)
             {
                 _bStyle.Color = ColorFromU(t.Border);
-                rt.DrawRectangle(barRect, _bStyle, t.BorderWidth);
+                rt.DrawRectangle(barRect, _bStyle, t.BorderWidth * s);
             }
         }
     }
@@ -630,15 +629,12 @@ public sealed class OverlayRenderer : IDisposable
         if (ctx.CameraMatrix is not { } m || ctx.ItemLabels is not { Count: > 0 } labels) return;
         var pen = _pen!;
         float W = ctx.WindowWidth, H = ctx.WindowHeight;
+        var view = new WorldProjection(m, W, H);
         foreach (var it in labels)
         {
             var w = it.World;
-            var cw = w.X*m[3] + w.Y*m[7] + w.Z*m[11] + m[15];
-            if (cw <= 0.0001f) continue;                       // behind the camera
-            var cx = w.X*m[0] + w.Y*m[4] + w.Z*m[8] + m[12];
-            var cy = w.X*m[1] + w.Y*m[5] + w.Z*m[9] + m[13];
-            var sx = (cx/cw/2f + 0.5f) * W;
-            var sy = (0.5f - cy/cw/2f) * H;
+            if (view.Project(w.X, w.Y, w.Z) is not { } at) continue;
+            float sx = at.X, sy = at.Y;
             if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
             if (ctx.GroundCursor is { } gc && !(MathF.Abs(gc.X - sx) <= pen.U(110) && MathF.Abs(gc.Y - sy) <= pen.U(28))) continue;   // about the size of the game's own label
 
@@ -807,17 +803,9 @@ public sealed class OverlayRenderer : IDisposable
     private void DrawExpeditionGround(ID2D1RenderTarget rt, RenderContext ctx)
     {
         if (ctx.ExpeditionPlan is not { Phase: not ExpeditionPhase.Detonated, ShowOnGround: true } ep || ctx.CameraMatrix is not { } m) return;
-        float W = ctx.WindowWidth, H = ctx.WindowHeight;
+        var view = new WorldProjection(m, ctx.WindowWidth, ctx.WindowHeight);
         var z = ctx.PlayerWorld?.Z ?? 0f;
-        NumVec2? P(NumVec2 g)
-        {
-            float wx = g.X * GridConstants.GridToWorld, wy = g.Y * GridConstants.GridToWorld;
-            var cw = wx * m[3] + wy * m[7] + z * m[11] + m[15];
-            if (cw <= 0.0001f) return null;
-            var cxp = wx * m[0] + wy * m[4] + z * m[8] + m[12];
-            var cyp = wx * m[1] + wy * m[5] + z * m[9] + m[13];
-            return new NumVec2((cxp / cw / 2f + 0.5f) * W, (0.5f - cyp / cw / 2f) * H);
-        }
+        NumVec2? P(NumVec2 g) => view.Project(g.X * GridConstants.GridToWorld, g.Y * GridConstants.GridToWorld, z);
         DrawExpeditionLayer(rt, ctx, ep, P, full: false);
     }
 
@@ -1082,7 +1070,11 @@ public sealed class OverlayRenderer : IDisposable
         var x = MathF.Round(MathF.Max(margin, view.Window.X + pen.U(14) - pen.U(352)));      // 14: its rect has empty margins
         var w = MathF.Min(pen.U(352), MathF.Round(view.Window.X + 147f * k) - margin - x);   // 147 = the first column of rewards
         if (w >= pen.U(190)) DrawGuidePanel(view.Lines, x, MathF.Round(308f * k), w);        // 308 = their first row
-        else DrawGuidePanel(view.Lines, MathF.Round(view.Window.X + (view.Window.W - pen.U(520)) * 0.5f), pen.U(4), pen.U(520));
+        else
+        {
+            w = MathF.Min(pen.U(520), ctx.WindowWidth - margin * 2f);
+            DrawGuidePanel(view.Lines, MathF.Round(Math.Clamp(view.Window.X + (view.Window.W - w) * 0.5f, margin, ctx.WindowWidth - margin - w)), pen.U(4), w);
+        }
     }
 
     private void DrawGuidePanel(IReadOnlyList<TempleLine> lines, float x, float y, float w)
@@ -1170,7 +1162,7 @@ public sealed class OverlayRenderer : IDisposable
         var pen = _pen!;
         float w = pen.U(268), pad = pen.U(12), head = pen.U(36), line = pen.U(18), titleH = pen.U(24), gap = pen.U(8), arrow = pen.U(16);
         // Left of the game's corner minimap (its frame is ~27% of the window height wide), not on top of it.
-        float x = MathF.Round(ctx.WindowWidth - ctx.WindowHeight * MinimapWidth - w - pen.U(8)), y = pen.U(8);
+        float x = MathF.Round(ctx.WindowWidth - ctx.UiMargin - ctx.WindowHeight * MinimapWidth - w - pen.U(8)), y = pen.U(8);
         if (ctx.NavMenuCorner == "TopRight") x = _navRect.Left - w - pen.U(8);
 
         // Title bar doubles as a click target — clicking it toggles the collapsed state (persisted by RadarApp).
@@ -1309,21 +1301,13 @@ public sealed class OverlayRenderer : IDisposable
     private void DrawPathsWorld(ID2D1RenderTarget rt, RenderContext ctx)
     {
         if (!ctx.ShowNavPaths || ctx.CameraMatrix is not { } m || ctx.SelectedPaths.Count == 0) return;
-        float W = ctx.WindowWidth, H = ctx.WindowHeight;
+        var view = new WorldProjection(m, ctx.WindowWidth, ctx.WindowHeight);
 
         // Ground plane height = the LIVE player feet Z (read this frame, not from the world-rate entity
         // list — the local player is filtered out of that). Paths sit at the player's feet.
         var z = ctx.PlayerWorld?.Z ?? 0f;
 
-        // Project a ground-plane world point to screen; null when it's behind the camera.
-        NumVec2? Proj(float wx, float wy)
-        {
-            var cw = wx * m[3] + wy * m[7] + z * m[11] + m[15];
-            if (cw <= 0.0001f) return null;
-            var cxp = wx * m[0] + wy * m[4] + z * m[8] + m[12];
-            var cyp = wx * m[1] + wy * m[5] + z * m[9] + m[13];
-            return new NumVec2((cxp / cw / 2f + 0.5f) * W, (0.5f - cyp / cw / 2f) * H);
-        }
+        NumVec2? Proj(float wx, float wy) => view.Project(wx, wy, z);
 
         // The line head is pinned to the player's LIVE world position every frame, so the first segment is
         // always (you → next waypoint) and tracks you smoothly between world-rate path updates.
@@ -1731,7 +1715,7 @@ public sealed class OverlayRenderer : IDisposable
         var isBottom = corner is "BottomLeft" or "BottomRight";
         var isRight = corner is "TopRight" or "BottomRight";
         // Clear of the game's HUD, which scales with the window height: buffs (top left), minimap (top right), globes.
-        var left = corner is "TopRight" ? ctx.WindowWidth - ctx.WindowHeight * MinimapWidth - margin - panelW : corner is "BottomRight" ? ctx.WindowWidth - margin - panelW : margin;
+        var left = corner is "TopRight" ? ctx.WindowWidth - ctx.UiMargin - ctx.WindowHeight * MinimapWidth - margin - panelW : corner is "BottomRight" ? ctx.WindowWidth - margin - panelW : margin;
         var top = isBottom ? ctx.WindowHeight * (1f - GlobeHeight) - margin - panelH : corner is "TopRight" ? margin : ctx.WindowHeight * BuffHeight;
         left = Math.Clamp(left, margin, MathF.Max(margin, ctx.WindowWidth - margin - panelW));
         top = Math.Clamp(top, margin, MathF.Max(margin, ctx.WindowHeight - margin - panelH));

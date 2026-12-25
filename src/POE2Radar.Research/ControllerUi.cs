@@ -40,7 +40,7 @@ internal static class ControllerUi
         var nodes = atlas.ReadNodes(igs);
         Console.WriteLine($"World open    {atlas.IsWorldOpen(igs)}, Atlas open {atlas.IsAtlasOpen(igs)}, nodes {nodes.Count}, graph {atlas.GraphNodeCount}, current {atlas.CurrentNodeGrid()}");
         if (nodes.Count > 0 && live.TryUiElementRect(P(nodes[0].Element + Poe2.UiElement.Parent), w, h, out var cx, out var cy, out var cw, out var ch, rescale: ui.Controller))
-            Console.WriteLine($"              canvas at ({cx:0},{cy:0}) {cw:0}x{ch:0}: the overlay assumes (0,0)");
+            Console.WriteLine($"              canvas at ({cx:0},{cy:0}) {cw:0}x{ch:0}: the overlay assumes ({UiLayout.Read(r, w, h).Margin:0},0)");
         var ritual = live.ReadRitual(igs, w, h);
         Console.WriteLine($"Ritual        {(ritual == null ? "closed" : $"{ritual.Rewards.Count} rewards, tribute {ritual.Tribute}, rerolls {ritual.Rerolls}")}");
         foreach (var x in ritual?.Rewards ?? []) Console.WriteLine($"              {x.Name} x{x.Stack}, cost {x.Cost}, at ({x.X:0},{x.Y:0}) {x.W:0}x{x.H:0}");
@@ -48,6 +48,7 @@ internal static class ControllerUi
         Console.WriteLine($"Runeforge     {new Poe2Runeforge(r).ReadRewards(igs, w, h).Count} rewards");
         Console.WriteLine($"Exchange      {(new Poe2CurrencyExchange(r).Read(igs).Open ? "read" : "closed")}");
         Console.WriteLine($"Ground labels {live.ScanLootLabels(igs).Count}");
+        Console.WriteLine($"Interface     {UiLayout.Read(r, w, h).Margin:0} px in from each side, {UiLayout.ExpectedMargin(w, h):0} expected");
         Console.WriteLine($"Map           zoom {live.ReadMap(igs, area).Zoom:0.00}, from state+0x{live.MapRootOffset:X}");
         return 0;
     }

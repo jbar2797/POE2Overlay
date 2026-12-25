@@ -7,9 +7,13 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 ### Changed
 
 - **The Ritual guide sits on the left of the Favours window**, next to the rewards. It was on the right, over the name in the item tooltips.
+- Health bars, Atlas marks and their labels now grow with the resolution like the rest of the overlay. They keep their size at 1080p.
 
 ### Fixed
 
+- **Any resolution and window shape.** In windows wider than 2.4:1 the game keeps its interface away from the sides, and the prices, guides and Atlas marks were drawn as if it did not. In windowed mode the title bar and borders moved everything. With Windows at 125% or 150% the overlay was stretched. It follows all of them now, also when you resize the game while playing.
+- **Black bars.** When the game shows a picture narrower than its window, health bars, routes and drop names stay on the picture.
+- The Atlas route key (F10) picks the map under the mouse also when the game is on a second monitor or in a window.
 - **Controller mode.** The Atlas marks and routes, the Ritual prices, the Temple Console, the Currency Exchange, the Runeforge rewards and the ground prices looked for each window where the mouse and keyboard interface has it, and the controller interface has them elsewhere. The radar now finds them in both, also when you switch in the middle of a map.
 - With a controller, *Only with the mouse on the item* no longer hides every ground price, and a mouse left over a Ritual reward no longer hides the other prices.
 

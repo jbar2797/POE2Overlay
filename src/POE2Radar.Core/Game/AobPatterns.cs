@@ -72,6 +72,19 @@ public static class AobPatterns
             Description: "PoE2 GameStates global slot (GameHelper2 'Game States')"),
     ];
 
+    /// <summary>The empty margin, in pixels, at each side of the interface in a very wide window (GameHelper2 "Game Cull Size"): the target
+    /// of the third instruction, <c>sub eax,[rip+rel32]</c>. See <see cref="UiLayout"/>.</summary>
+    public static readonly Pattern UiMargin = new(
+        Bytes: new byte?[] {
+            0x2B, 0x0D, null, null, null, null,
+            0x8B, 0x05, null, null, null, null,
+            0x2B, 0x05, null, null, null, null,
+            0x0F, 0x57, 0xFF
+        },
+        DispOffset: 14,
+        InstrLen: 18,
+        Description: "PoE2 interface side margin (validated 2026-12-24: 88 in a 3424x1353 window)");
+
     // Future root objects can be added here in the same form:
     //
     // public static readonly Pattern[] FileRootRefs = [];

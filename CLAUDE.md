@@ -48,7 +48,11 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   `panels_parent` (that name is how `Resolve` tells the two apart; ✓ live 2026-12-24). Find a window with `FindPanel` / `Find`, never by a child
   of the root, and pass `rescale: true` to `TryUiElementRect` for what is in one (parent and child scale differently off 16:10). There is no mouse in
   controller mode: whatever depends on the cursor needs a fallback (`RadarApp._controllerMode`). Check with Research `--controller-ui`.
-  Atlas confirmed live; the Ritual, Temple, Exchange and Runeforge windows not yet.
+  Atlas and Ritual confirmed live; the Temple, Exchange and Runeforge windows not yet.
+- `Game/UiLayout.cs` — **interface units to pixels, for any window**: scale per axis plus the empty side margin the game leaves when the window is wider
+  than 2.4:1 (read live, `AobPatterns.UiMargin`; ✓ 2026-12-24, 88 at 3424x1353). Every UI position goes through it; the 3D world does NOT have the margin
+  (`Overlay/WorldProjection.cs`). The window is its client area in real pixels (`OverlayNative.GetClientArea`, `app.manifest`). Drawn sizes are for 1080p:
+  use `pen.U(..)` / `pen.S`, never a bare pixel count.
 - `Game/GameStructs.cs` — blittable structs (`StdVector`, `Vector2/3`, `VitalStruct`).
 - `Game/AobScanner.cs` + `AobPatterns.cs` — pattern scan for the GameState global slot.
 - `Game/LifeValidator.cs` — value-scan to find the Life component by HP (Research `--hp`).
@@ -176,7 +180,7 @@ remain for deep re-discovery), and `--atlas-graph` (validates the node GRAPH —
 
 **Atlas overlay projection** (✓ live, pan + zoom): atlas nodes are UiElements; a node's screen pos is
 `screen = (UIscale × zoom) × relPos + offset` — relPos `+0x118` (read live; PAN is baked in), zoom =
-node/canvas scale `+0x130` (read live), UIscale = winH/1600, offset calibrated once (F10/F11). NOT a
+node/canvas scale `+0x130` (read live), UIscale = winH/1600, offset = the `UiLayout` margin. NOT a
 perspective homography. Calibration is a scale+translate RANSAC fit (`AtlasHomography`); the linear part
 is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-notes.md` "FULLY SOLVED".
 

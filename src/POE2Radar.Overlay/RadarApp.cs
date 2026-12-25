@@ -242,6 +242,7 @@ public sealed class RadarApp : IDisposable
 
     private uint _areaHash;        // render thread: live area hash (RadarState + zone-load draw gate)
     private nint _gameHwnd;
+    private volatile float _uiMargin;   // empty pixels at each side of the game's interface (UiLayout); read every frame
     private volatile bool _shutdown;
 
     private DateTime _nextPathKeyAt = DateTime.MinValue;
@@ -815,7 +816,7 @@ public sealed class RadarApp : IDisposable
             {
                 frameSw.Restart();
                 if (_gameHwnd == 0) _gameHwnd = OverlayNative.FindWindowForProcess(_process.ProcessId);
-                if (_gameHwnd != 0) { _window.TrackGameWindow(_gameHwnd); Diagnostics.RadarLog.NoteGameWindow(_window.Width, _window.Height); }
+                if (_gameHwnd != 0) { _window.TrackGameWindow(_gameHwnd); _uiMargin = UiLayout.Read(_readerRender, _window.Width, _window.Height).Margin; Diagnostics.RadarLog.NoteGameWindow(_window.Width, _window.Height, (int)_uiMargin); }
                 if (!_window.PumpMessages()) break;
                 Tick();
 
@@ -2325,6 +2326,7 @@ public sealed class RadarApp : IDisposable
             Active: drawActive,
             WindowWidth: _window.Width,
             WindowHeight: _window.Height,
+            UiMargin: _uiMargin,
             PlayerGrid: player,
             PlayerWorld: playerWorld,
             Map: map,
@@ -3031,10 +3033,11 @@ public sealed class RadarApp : IDisposable
     private void AtlasRoutePick()
     {
         if (_inGameStateForApi == 0 || !GetCursorPos(out var pt)) { Console.WriteLine("\n[atlas route] not in game."); return; }
-        // Invert the shared projection: for screen = relPos × scale (offset/shear/persp = 0), relPos = screen/scale.
+        // Invert the shared projection (shear/persp = 0), from the overlay's own corner and the edge of the game's interface.
+        var (px, py) = ScreenToClientPoint(new OverlayNative.POINT { X = pt.X, Y = pt.Y });
         var proj = AtlasProjection();
         double scaleX = Math.Abs(proj[0]) > 1e-6 ? proj[0] : 1, scaleY = Math.Abs(proj[4]) > 1e-6 ? proj[4] : 1;
-        double curX = pt.X / scaleX, curY = pt.Y / scaleY; // cursor in canvas/relPos units
+        double curX = (px - _uiMargin) / scaleX, curY = py / scaleY; // cursor in canvas/relPos units
 
         Poe2Atlas.AtlasNodeLive? bestIn = null, bestAny = null; double bdIn = 1e18, bdAny = 1e18;
         foreach (var n in _atlas.ReadNodes(_inGameStateForApi))
@@ -3074,16 +3077,16 @@ public sealed class RadarApp : IDisposable
     }
 
     /// <summary>The atlas projection, derived LIVE from the game window height and live atlas zoom:
-    /// screen = relPos × (UIscale×zoom), UIscale = winH/1600. Pure uniform scale, NO offset — relPos
-    /// already has pan baked in and the canvas origin sits at screen (0,0) (the long-proven 1080p default
-    /// was scale≈0.572 / offset 0). This is what lines up at any resolution with no hand-calibration.
+    /// screen = relPos × (UIscale×zoom), UIscale = winH/1600. Pure uniform scale from the left edge of the
+    /// game's interface (UiLayout margin: 0 up to 2.4:1); relPos already has pan baked in (the long-proven
+    /// 1080p default was scale≈0.572 / offset 0). This is what lines up at any resolution with no hand-calibration.
     /// The node position is the upper-left of a standard 40×40 icon. Center the overlay on that icon.</summary>
     private double[] AtlasProjection()
     {
         float uiScale = _window.Height > 0 ? _window.Height / 1600f : 1080f / 1600f;
         float scale = uiScale * (_atlasZoom > 0.01f ? _atlasZoom : 0.85f);
         float center = 20f * scale;
-        return new double[] { scale, 0, center, 0, scale, center, 0, 0 };
+        return new double[] { scale, 0, _uiMargin + center, 0, scale, center, 0, 0 };
     }
 
     // ── Unified navigation-target selection (draw-only guidance, multi-select). ──────────────
@@ -3997,7 +4000,7 @@ public sealed class RadarApp : IDisposable
         double cxSum = 0, cySum = 0; int onCount = 0; float vw = _window.Width, vh = _window.Height; const float vm = 80f;
         foreach (var n in nodes)
         {
-            float sx = n.X * pscale, sy = n.Y * pscale;
+            float sx = _uiMargin + n.X * pscale, sy = n.Y * pscale;
             if (sx > vm && sx < vw - vm && sy > vm && sy < vh - vm) { cxSum += n.X; cySum += n.Y; onCount++; }
         }
         long viewSig = onCount == 0 ? 0
