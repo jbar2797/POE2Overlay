@@ -20,6 +20,11 @@
     <Product>PoE2 Round Radar Plus</Product>
   </PropertyGroup>
 
+  <!-- Only release.yml passes ReleaseBuild=true: that exe updates itself, a local build never does (Updater.IsRelease). -->
+  <ItemGroup Condition="'$(ReleaseBuild)' == 'true'">
+    <AssemblyMetadata Include="ReleaseBuild" Value="true" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\POE2Radar.Core\POE2Radar.Core.csproj" />
   </ItemGroup>

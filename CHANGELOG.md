@@ -6,6 +6,7 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Changed
 
+- **A copy you built yourself is never replaced by an update.** It tells you about the new version and leaves your copy alone.
 - **The Ritual guide sits on the left of the Favours window**, next to the rewards. It was on the right, over the name in the item tooltips.
 - Health bars, Atlas marks and their labels now grow with the resolution like the rest of the overlay. They keep their size at 1080p.
 

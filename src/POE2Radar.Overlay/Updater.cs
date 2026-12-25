@@ -48,9 +48,13 @@ public sealed class Updater
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("POE2Radar-UpdateCheck");
     }
 
-    /// <summary>For the running program. A development build (not the single-file exe) and a "….previous.exe" are never replaced.</summary>
+    /// <summary>Whether the release workflow made this exe (-p:ReleaseBuild=true). A build of your own carries the same version number, so the
+    /// number alone can't tell that the next release would throw its changes away.</summary>
+    public static bool IsRelease => Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().Any(a => a is { Key: "ReleaseBuild", Value: "true" });
+
+    /// <summary>For the running program. Only a release replaces itself: never a build of your own, nor a "….previous.exe".</summary>
 #pragma warning disable IL3000   // the empty Location is exactly what tells a single-file exe apart
-    public static Updater ForThisProgram() => new(Environment.ProcessPath is { } p && Assembly.GetExecutingAssembly().Location.Length == 0
+    public static Updater ForThisProgram() => new(IsRelease && Environment.ProcessPath is { } p && Assembly.GetExecutingAssembly().Location.Length == 0
                                                   && !p.EndsWith(PreviousSuffix, StringComparison.OrdinalIgnoreCase) ? p : null);
 #pragma warning restore IL3000
 
