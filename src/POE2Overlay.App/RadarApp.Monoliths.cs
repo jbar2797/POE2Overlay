@@ -71,7 +71,7 @@ public sealed partial class RadarApp
         for (var i = 0; i < markers.Count; i++)
             markers[i] = markers[i] with { IdentColor = top.Contains(i) ? MonolithIdentColor(ids[i]) : 0xFFFFFFFFu };
         // A far one may not have been sent yet. One next to the player that says nothing, and none that does, is a patch.
-        if (resolved + silent > 0) _watch.Observe(Reading.Expedition, resolved > 0, Environment.TickCount64, $"{resolved} answer, {silent} near ones don't");
+        if (resolved + silent > 0) Saw(Reading.Expedition, resolved > 0, $"{resolved} answer, {silent} near ones don't");
         _monoRender = new MonolithRender(areaHash, markers);
     }
 

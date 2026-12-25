@@ -37,32 +37,52 @@ public sealed class GameFinder
     private const int SlotSearchEveryMs = 60_000;
 
     private readonly nint _from, _to;             // the game's program in memory
-    private IReadOnlyList<nint> _slots = [];      // the global pointers that may be the start
+    private IReadOnlyList<nint> _slots = [];      // the global pointers the code leads to: one of them is the start, once the game has made it
     private long _nextSearch;
 
     public nint Slot { get; private set; }
     public GameLayout Layout => layout;
 
-    /// <summary>One look. Quick once the start is known; the first one reads the game's whole code.</summary>
+    /// <summary>This very version of the game was checked: the table is right, so a character that isn't there is one that isn't there yet. Nothing is searched for and nothing is lost.</summary>
+    public bool Known { get; init; }
+
+    /// <summary>One look. Quick once the start is known; until then each one reads the game's whole code (0.1 s), because a game that is still opening has
+    /// neither its code nor its data complete. Nothing found that early may be kept: a look-alike would hide the real one (it did, 2026-12-25).</summary>
     /// <param name="heal">Look for what moved when the game says it is in an area and the character can't be found.</param>
     public GameStage Look(bool heal = true)
     {
-        if (_slots.Count == 0) _slots = Roots(_byCode());
-        if (_slots.Count == 0 && Environment.TickCount64 >= _nextSearch)
+        var roots = Roots(_slots);
+        if (roots.Length == 0) roots = Roots(_slots = [.. _byCode()]);
+        foreach (var slot in roots) if (InArea(slot)) return GameStage.InArea;
+        if (Known) return roots.Length == 0 ? GameStage.NoStart : GameStage.NotInArea;
+
+        if (roots.Length > 0)
         {
-            _nextSearch = Environment.TickCount64 + SlotSearchEveryMs;
-            _slots = SearchData();
-            if (_slots.Count > 0) Console.WriteLine($"[patch] the code that leads to the game's state changed. Found by its shape instead: module+0x{_slots[0] - _from:X}");
+            var playing = roots.FirstOrDefault(s => InGameIsActive(Ptr(s)));
+            if (playing == 0) return GameStage.NotInArea;
+            Slot = playing;
+            return heal && FindCharacter(playing) ? GameStage.InArea : GameStage.Lost;
         }
-        if (_slots.Count == 0) return GameStage.NoStart;
 
-        foreach (var slot in _slots)
-            if (new Poe2Live(reader, slot, layout).TryResolve(out _, out _, out _)) { Slot = slot; return GameStage.InArea; }
+        // The code that leads there changed. Many things in the program's data look like the start, so only one that ends in a character counts.
+        if (!heal || Environment.TickCount64 < _nextSearch) return GameStage.NoStart;
+        _nextSearch = Environment.TickCount64 + SlotSearchEveryMs;
+        var alike = SearchData();
+        foreach (var slot in alike)
+            if (InArea(slot) || InGameIsActive(Ptr(slot)) && FindCharacter(slot))
+            {
+                Slot = slot; _slots = [slot];
+                Console.WriteLine($"[patch] the code that leads to the game's state changed. Found by its shape instead: module+0x{slot - _from:X}");
+                return GameStage.InArea;
+            }
+        return GameStage.NoStart;
+    }
 
-        var playing = _slots.FirstOrDefault(s => InGameIsActive(Ptr(s)));
-        if (playing == 0) return GameStage.NotInArea;
-        Slot = playing;
-        return heal && FindCharacter(playing) ? GameStage.InArea : GameStage.Lost;
+    private bool InArea(nint slot)
+    {
+        if (!new Poe2Live(reader, slot, layout).TryResolve(out _, out _, out _)) return false;
+        Slot = slot;
+        return true;
     }
 
     /// <summary>Of these global pointers, the ones that lead to the game's list of states.</summary>

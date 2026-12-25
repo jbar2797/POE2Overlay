@@ -79,6 +79,7 @@ ProcessHandle? process = null;
 MemoryReader? reader = null;
 GameFinder? finder = null;
 var ready = false; var lost = 0;
+const int MuchTooLong = 12;     // looks in a row, a minute: longer than any loading screen
 var nextUpdateCheck = Environment.TickCount64 + 10 * 60_000;
 Task<bool>? updateCheck = null;
 while (!quit.IsSet)
@@ -95,7 +96,7 @@ while (!quit.IsSet)
             {
                 Console.WriteLine($"Attached to {process.ProcessName} (PID {process.ProcessId}), game version {process.Build}");
                 RadarLog.NoteAttach(process.ProcessName, process.ProcessId, process.MainModuleBase, process.MainModuleSize);
-                reader = new MemoryReader(process); finder = new GameFinder(process, reader, RadarApp.NewLayout()); lost = 0;
+                reader = new MemoryReader(process); finder = new GameFinder(process, reader, RadarApp.NewLayout()) { Known = RadarApp.IsKnown(process.Build) }; lost = 0;
             }
         }
         if (process is null || finder is null)
@@ -106,15 +107,15 @@ while (!quit.IsSet)
         else
         {
             // An area that is still loading has no character either: only one that stays away makes the overlay search for what moved.
-            var stage = finder.Look(heal: panel is null || lost >= 2);
+            var stage = finder.Look(heal: panel is null || lost >= 5);
             if (stage == GameStage.InArea) { Console.WriteLine($"  GameState slot: 0x{finder.Slot:X16}"); ready = true; break; }
             exitCode = 2;
-            lost = stage == GameStage.NotInArea ? 0 : lost + 1;
-            if (lost == 4) { Console.Error.WriteLine($"[patch] {stage}: the character can't be found in game version {process.Build}."); panel?.CallAttention(); }
+            lost = stage == GameStage.NotInArea || finder.Known ? 0 : lost + 1;       // a version that was checked is never "updated"
+            if (lost == MuchTooLong) { Console.Error.WriteLine($"[patch] {stage}: the character can't be found in game version {process.Build}."); panel?.CallAttention(); }
             var fix = updater.Newer is { } n ? $" Version {n.Version} of the overlay is out: get it at {n.Url}" : RadarSettings.Load().AutoUpdate ? " It keeps looking for a new version and installs it on its own." : " Look for a new version of the overlay from time to time.";
-            if (stage == GameStage.Lost && lost >= 4)
+            if (stage == GameStage.Lost && lost >= MuchTooLong)
                 panel?.ShowWaiting("The game was updated", "This version of the overlay can't read the new version of the game, so it stays off instead of showing wrong things." + fix);
-            else if (stage == GameStage.NoStart && lost >= 24)     // two minutes: more than the game takes to open
+            else if (stage == GameStage.NoStart && lost >= 2 * MuchTooLong)
                 panel?.ShowWaiting("Enter the game with your character", "Already in an area? Then the game was updated and this version of the overlay can't read it yet." + fix);
             else
                 panel?.ShowWaiting("Enter the game with your character", "The game is open. The overlay starts on its own as soon as you are in an area.");
@@ -145,7 +146,7 @@ while (!quit.IsSet)
     }
     else if (updateCheck is null && Environment.TickCount64 >= nextUpdateCheck)
     {
-        nextUpdateCheck = Environment.TickCount64 + (lost >= 4 ? 5 : 10) * 60_000;
+        nextUpdateCheck = Environment.TickCount64 + (lost >= MuchTooLong ? 5 : 10) * 60_000;
         updateCheck = updater.CheckAsync();
     }
     quit.Wait(TimeSpan.FromSeconds(5));

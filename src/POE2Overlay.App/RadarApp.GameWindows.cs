@@ -50,7 +50,7 @@ public sealed partial class RadarApp
             _templeLogged = true;
             Console.WriteLine($"[temple] {key} => {string.Join("; ", plan.Steps.Select(s => $"{s.Room} {s.Cell % 9},{s.Cell / 9}"))} | {string.Join("; ", plan.Uses.Select(u => $"{v.Medallions[u.Medallion].Kind} {(u.Now ? $"now {u.Cell % 9},{u.Cell / 9}" : u.Hold)}"))}");
         }
-        _watch.Observe(Reading.Temple, true, Environment.TickCount64);
+        Saw(Reading.Temple, true);
         _templeView = TempleGuide.Build(v, plan, cfg.Aim, cfg.FullTree, cfg.ShowPanel);
     }
 
@@ -100,7 +100,7 @@ public sealed partial class RadarApp
             var color = totalEx >= 5.0 ? 0xFF83C995u : totalEx < 0.5 ? 0xFFEE8476u : 0xFFE0B15Au;
             labels.Add(new RuneLabel(r.X, r.Y, r.W, r.H, text, color));
         }
-        _watch.Observe(Reading.Runeforge, true, Environment.TickCount64);
+        Saw(Reading.Runeforge, true);
         _runeRender = new RuneRender(labels.Count > 0, labels);
     }
 
@@ -240,7 +240,7 @@ public sealed partial class RadarApp
         if (book.PanelAddr != 0 && _live.TryUiElementRect(book.PanelAddr, _window.Width, _window.Height, out var px, out var py, out var pw, out var ph, rescale: _controllerMode))
             panel = new Box(px, py, pw, ph);
 
-        _watch.Observe(Reading.Exchange, offered.Count + wanted.Count > 0 ? true : null, Environment.TickCount64);
+        Saw(Reading.Exchange, offered.Count + wanted.Count > 0 ? true : null);
         _exchangeRender = new ExchangeRender(true, offered, wanted, string.Join(" · ", parts), haveQty, fillNote,
             panel, _settings.CurrencyExchange.Collapsed);
     }
@@ -282,7 +282,7 @@ public sealed partial class RadarApp
             var plan = RitualPlanner.Plan(view.Rewards.Select((r, k) => new RitualOffer(values[k], r.FullCost == 0 ? r.Cost : view.Deferring ? r.FullCost : r.Cost, r.Deferred)).ToList(), view.Tribute, view.Rerolls, view.KingButton.W > 0, _ritualFee);
             guide = RitualGuide.Build(view, names, values, plan, _ritualFee, k => _priceBook.Format(values[k]!.Value * _priceBook.ExPerDivine, items[k]));
         }
-        _watch.Observe(Reading.Ritual, view.Rewards.Count > 0 ? true : null, Environment.TickCount64);
+        Saw(Reading.Ritual, view.Rewards.Count > 0 ? true : null);
         _ritualRender = new RitualRender(true, labels, view.Rewards, guide);
     }
 

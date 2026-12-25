@@ -361,7 +361,7 @@ public sealed partial class RadarApp
     {
         if (nodes.Count < 30 || _watch[Reading.Atlas] == ReadingState.Good) return;
         var places = nodes.Select(n => (n.GridX, n.GridY)).Distinct().Count(); var zoom = nodes.Count(n => n.Scale is > 0.05f and < 8f); var near = nodes.Count(n => Math.Abs(n.GridX) < 4096 && Math.Abs(n.GridY) < 4096 && n.Biome < 64);
-        _watch.Observe(Reading.Atlas, places > nodes.Count * 0.9 && zoom > nodes.Count * 0.9 && near > nodes.Count * 0.9, Environment.TickCount64, $"{nodes.Count} maps, {places} places, {zoom} with a zoom, {near} in reach");
+        Saw(Reading.Atlas, places > nodes.Count * 0.9 && zoom > nodes.Count * 0.9 && near > nodes.Count * 0.9, $"{nodes.Count} maps, {places} places, {zoom} with a zoom, {near} in reach");
     }
 
     /// <summary>Read the live atlas nodes and rebuild the highlight marks + F10 route, publishing them as a
@@ -379,7 +379,7 @@ public sealed partial class RadarApp
             // miss and a racy visible-bit read, while still clearing promptly on a real close.
             var worldOpen = _atlas.IsWorldOpen(inGameState);
             var atlasOpen = worldOpen && _atlas.IsAtlasOpen(inGameState);
-            if (atlasOpen) _watch.Observe(Reading.Atlas, false, Environment.TickCount64, "open, and no maps in it");
+            if (atlasOpen) Saw(Reading.Atlas, false, "open, and no maps in it");
             var grace = !worldOpen && (DateTime.UtcNow - _atlasGoodAt).TotalSeconds < 0.4;
             if (_atlasRender.Open && (atlasOpen || grace)) return;
             _builtAtlasOnce = false; _lastAtlasSig = 0;      // force a rebuild on reopen
