@@ -79,6 +79,7 @@ public sealed class ToolsHub : IDisposable
     private string? ReadItem(float width, float height, float x, float y)
     {
         if (!_live.TryResolve(out var inGame, out _, out _)) return null;
+        if (_live.TryControllerFocus(inGame, width, height, out var fx, out var fy)) (x, y) = (fx, fy);
         var item = _live.ReadHoveredItem(inGame, width, height, x, y)?.Item ?? _live.GroundItem(_live.MouseOverEntity(inGame));
         if (item == 0 || _live.ReadItemFacts(item) is not { } facts) return null;
         var text = ItemText.Write(facts, out var unread);

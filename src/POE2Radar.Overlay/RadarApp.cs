@@ -145,6 +145,8 @@ public sealed class RadarApp : IDisposable
     private volatile HoveredSlot? _hoveredItem;                  // any item under the cursor, priced or not: its tooltip is open
     private volatile Box[] _gameWindows = [];                    // the game's open windows: the panels keep off them
     private long _nextWindowScan;
+    private nint _windowRoot;
+    private HashSet<nint> _alwaysThere = new();
     private DateTime _nextHoverScanUtc = DateTime.MinValue;
     private const int HoverScanThrottleMs = 120;                 // ~8×/s (pruned visible-tree walk)
     private HoverPriceLabel? _hoverFrame;                        // render-thread scratch (this frame's bar, if any)
@@ -622,6 +624,24 @@ public sealed class RadarApp : IDisposable
             }
             _settings.AbyssRuleV1 = true; _settings.Save();
         }
+        // One-time: Abyss coffers. Only the rare ones had a rule; the others left the finished pit under them as the only marker.
+        if (!_settings.CofferRuleV1)
+        {
+            var rules = _displayRules.All.ToList();
+            if (!rules.Any(r => r.Match.Any(m => m.Contains("Chests/Abyss", StringComparison.OrdinalIgnoreCase))))
+            {
+                var at = rules.FindIndex(r => string.Equals(r.Name, "Abyss", StringComparison.OrdinalIgnoreCase));
+                rules.Insert(at + 1, new DisplayRule
+                {
+                    Name = "Abyss coffer", Match = new() { SeenMemory.CofferPath }, Categories = new() { "Chest" }, Chest = "Unopened",
+                    Shape = "Chest", Color = "#9BE22D", Opacity = 1f, Size = 7f, Label = "Coffer",
+                });
+                _displayRules.Replace(rules);
+                Console.WriteLine("Display rules: added the Abyss coffer rule.");
+            }
+            _settings.CofferRuleV1 = true; _settings.Save();
+        }
+        if (!_settings.MapLookV1) { _settings.Terrain.LightenIfStock(); _settings.MapLookV1 = true; _settings.Save(); }
         // One-time: 1.0 league (Conquerors of Wraeclast) supply chests — "Metadata/Chests/Conquerors/SuppliesChestCampaign"
         // (✓ live 2026-12-17, Magic rarity, MinimapIcon POI). Own marker while UNOPENED; inserted first (rules are
         // first-match) so the generic magic-chest style doesn't swallow it. Skipped if a rule already targets it.
@@ -1281,8 +1301,10 @@ public sealed class RadarApp : IDisposable
         // Cursor in overlay-client pixels (same space as TryUiElementRect); only while PoE2 is foreground.
         if (GetForegroundWindow() != _gameHwnd || !OverlayNative.GetCursorPos(out var pt)) { _hoverPrice = null; _hoveredItem = null; return; }
         var (cx, cy) = ScreenToClientPoint(pt);
+        if (_live.TryControllerFocus(inGameState, _window.Width, _window.Height, out var fx, out var fy)) (cx, cy) = ((int)fx, (int)fy);   // the slot the controller has selected
+        else if (_controllerMode) { _hoverPrice = null; _hoveredItem = null; return; }
         var hov = _live.ReadHoveredItem(inGameState, _window.Width, _window.Height, cx, cy);
-        _hoveredItem = hov is { } on && !_controllerMode ? new HoveredSlot(new Box(on.BoxX, on.BoxY, on.BoxW, on.BoxH)) : null;
+        _hoveredItem = hov is { } on ? new HoveredSlot(new Box(on.BoxX, on.BoxY, on.BoxW, on.BoxH)) : null;
         if (hov is not { } h) { _hoverPrice = null; return; }
 
         // Ritual tribute shop: each priced tile already carries its own value chip (UpdateRitualRewards ran
@@ -1324,7 +1346,11 @@ public sealed class RadarApp : IDisposable
         if (now < _nextWindowScan) return;
         _nextWindowScan = now + 250;
         float w = _window.Width, h = _window.Height;
-        _gameWindows = _live.TallElements(inGameState, w, h).Select(e => new Box(e.X, e.Y, e.W, e.H)).Where(b => PanelLayout.IsWindow(b, w, h)).Distinct().ToArray();
+        // What has been there since the interface was built is part of the HUD, not a window somebody opened.
+        var tall = _live.TallElements(inGameState, w, h).Where(e => PanelLayout.IsWindow(new Box(e.X, e.Y, e.W, e.H), w, h)).ToList();
+        if (_live.UiRoot(inGameState) is var root && root != _windowRoot) { _windowRoot = root; _alwaysThere = tall.Select(e => e.El).ToHashSet(); }
+        else _alwaysThere.IntersectWith(tall.Select(e => e.El));
+        _gameWindows = tall.Where(e => _controllerMode || !_alwaysThere.Contains(e.El)).Select(e => new Box(e.X, e.Y, e.W, e.H)).Distinct().ToArray();
     }
 
     /// <summary>Strip a leading "&lt;count&gt;x " from a stack tag ("5x Chaos Orb" → "Chaos Orb") so the name
@@ -2156,6 +2182,7 @@ public sealed class RadarApp : IDisposable
         var player = NumVec2.Zero;
         POE2Radar.Core.Game.Vector3? playerWorld = null;   // live player feet (incl. Z) for the world-ground route anchor
         var map = default(Poe2Live.MapUi);
+        var screen = GameScreen.None;
         // Atlas routes/markers re-read per frame (positions from node elements) so they track pan at full FPS.
         NumVec2? atlasStart = null, atlasEnd = null, atlasCurrent = null;
         List<NumVec2>? atlasRoute = null;
@@ -2182,6 +2209,7 @@ public sealed class RadarApp : IDisposable
             player = _liveRender.PlayerGrid(localPlayer) ?? NumVec2.Zero;
             playerWorld = _liveRender.PlayerWorld(localPlayer);   // same Render read PlayerGrid uses; live each frame
             map = _liveRender.ReadMap(inGameState, areaInstance);
+            screen = !_settings.HideMapOnScreens ? GameScreen.None : _liveRender.ScreenOpen(inGameState) ? GameScreen.Full : !_controllerMode && _gameWindows.Length > 0 ? GameScreen.Window : GameScreen.None;
             // Player name reads a StdWString (allocates a string) — read it only when the local-player
             // pointer changes (i.e. once per session), not every render frame.
             if (localPlayer != _charNameFor) { _charNameFor = localPlayer; _charName = _liveRender.PlayerName(localPlayer); Diagnostics.RadarLog.AddCharacterName(_charName); }
@@ -2356,7 +2384,8 @@ public sealed class RadarApp : IDisposable
             UiMargin: _uiMargin,
             PlayerGrid: player,
             PlayerWorld: playerWorld,
-            Map: map,
+            Map: screen == GameScreen.None ? map : map with { IsVisible = false },   // the game leaves its map "visible" under a screen
+            Screen: screen,
             Entities: entities,
             Landmarks: landmarks,
             AreaHash: _areaHash,
@@ -2457,6 +2486,8 @@ public sealed class RadarApp : IDisposable
             ShowNavPaths: _settings.ShowNavPaths,
             GameIcons: _settings.GameIcons,
             GameIconScale: _settings.GameIconScale,
+            MapOpacity: _settings.MapOpacity,
+            MapClearCenter: _settings.MapClearCenter,
             ShowIconLabels: _settings.ShowIconLabels,
             Toast: DateTime.UtcNow < _toastUntilUtc ? _toastText : null);
         // The overlay is only visible while PoE2 is foreground (Render draws nothing otherwise). Skip
@@ -2527,7 +2558,7 @@ public sealed class RadarApp : IDisposable
         // so the dashboard rule editor can offer them and they survive restarts / new content.
         _steps.Run("Monster mods", () => _modCatalog.Observe(_entities));
         var nowTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (!_settings.RememberFinds) _asleep = Array.Empty<Poe2Live.EntityDot>();
+        if (!_settings.RememberFinds && !_settings.ShowMonsters) _asleep = Array.Empty<Poe2Live.EntityDot>();
         else if (nowTicks >= _asleepAt) { _asleep = _live.SleepingFinds(areaInstance); _asleepAt = nowTicks + System.Diagnostics.Stopwatch.Frequency / 3; }
         _remembered = _seen.Update(_entities, _asleep, player, _settings.RememberRareUnique, _settings.RememberFinds);
         // If the user edited the custom landmark patterns, drop the cached per-area scan so it

@@ -18,6 +18,8 @@ public sealed class SeenMemory
     /// <summary>One per Abyss pit (the cracks between them are AbyssCrack). ✓ live 2026-12-23.</summary>
     public const string AbyssPath = "Abyss/AbyssFinalNode";
     public const string RitualPath = "Leagues/Ritual/RitualRuneObject", RitualShopPath = "Leagues/Ritual/RitualRuneInteractable";
+    /// <summary>What an Abyss pit leaves on its spot: Normal/Magic/Rare chests (AbyssChestCurrency, AbyssChestRareCurrency…). ✓ live 2026-12-24.</summary>
+    public const string CofferPath = "Chests/Abyss/";
     public const string SupplyPath = "Chests/Conquerors/Supplies";
 
     // Absent from the list with the player this close to the last-known spot = gone (died, opened, moved). Both are well inside the
@@ -50,8 +52,20 @@ public sealed class SeenMemory
         e.Category == Poe2Live.EntityCategory.Monster && e.Rarity is (Poe2Live.Rarity.Rare or Poe2Live.Rarity.Unique);
 
     public static bool IsFind(in Poe2Live.EntityDot e) => e.Category == Poe2Live.EntityCategory.Chest
-        ? e.Rarity is Poe2Live.Rarity.Rare or Poe2Live.Rarity.Unique || Has(e.Metadata, "/StrongBoxes/") || Has(e.Metadata, SupplyPath)
+        ? e.Rarity is Poe2Live.Rarity.Rare or Poe2Live.Rarity.Unique || Has(e.Metadata, "/StrongBoxes/") || Has(e.Metadata, SupplyPath) || Has(e.Metadata, CofferPath)
         : e.Category != Poe2Live.EntityCategory.Monster && IsFindPath(e.Metadata);
+
+    /// <summary>The finished Abyss pits that still have a closed coffer on them: the coffer is what to go for, so the pit is not drawn over it.</summary>
+    public static HashSet<uint> PitsUnderCoffers(IReadOnlyList<Poe2Live.EntityDot> inView, IReadOnlyList<Poe2Live.EntityDot> far)
+    {
+        var pits = new HashSet<uint>(); List<NumVec2>? coffers = null;
+        foreach (var list in new[] { inView, far })
+            foreach (var e in list) if (e.Category == Poe2Live.EntityCategory.Chest && !e.Opened && Has(e.Metadata, CofferPath)) (coffers ??= new()).Add(e.Grid);
+        if (coffers != null)
+            foreach (var list in new[] { inView, far })
+                foreach (var e in list) if (e.Done && Fixed(e.Metadata) == FixedMechanic.Abyss && coffers.Any(c => NumVec2.Distance(c, e.Grid) < 8f)) pits.Add(e.Id);
+        return pits;
+    }
 
     // Shrines in view that could still be taken, and those already used. A used one never comes back in this area: asleep it reads as new.
     private sealed class Shrine { public NumVec2 Grid; public int Missed; }
@@ -92,7 +106,8 @@ public sealed class SeenMemory
 
     public bool TryGet(uint id, out Poe2Live.EntityDot dot) => _seen.TryGetValue(id, out dot);
 
-    /// <summary>Stores what is in view or asleep (<see cref="Poe2Live.SleepingFinds"/>) and returns what is NOT in view (last-known dots).</summary>
+    /// <summary>Stores what is in view or asleep (<see cref="Poe2Live.SleepingFinds"/>) and returns what is NOT in view (last-known dots), with
+    /// the enemies that are still asleep.</summary>
     public IReadOnlyList<Poe2Live.EntityDot> Update(List<Poe2Live.EntityDot> entities, IReadOnlyList<Poe2Live.EntityDot> asleep, NumVec2 player, bool monsters, bool finds)
     {
         _present.Clear(); _asleep.Clear();
@@ -100,6 +115,9 @@ public sealed class SeenMemory
         WatchShrines(entities, player);
         foreach (var e in entities) Store(e);
         foreach (var e in asleep) if (!_present.Contains(e.Id)) { _asleep.Add(e.Id); Store(e); }
+        List<Poe2Live.EntityDot>? far = null;
+        foreach (var e in asleep)
+            if (e.Category == Poe2Live.EntityCategory.Monster && !IsMonster(e) && e.IsAlive && !e.IsFriendly && !e.IsUnkillable && !_present.Contains(e.Id)) (far ??= new()).Add(e);
         void Store(in Poe2Live.EntityDot e)
         {
             var monster = IsMonster(e);
@@ -107,9 +125,9 @@ public sealed class SeenMemory
             if (monster ? !monsters || !e.IsAlive || e.IsFriendly : !finds || e.Opened || e.IconComplete || _used.Contains(e.Id)) { _seen.Remove(e.Id); return; }
             if (_seen.Count < Cap || _seen.ContainsKey(e.Id)) _seen[e.Id] = e;
         }
-        if (_seen.Count == 0) return Array.Empty<Poe2Live.EntityDot>();
+        if (_seen.Count == 0) return far ?? (IReadOnlyList<Poe2Live.EntityDot>)Array.Empty<Poe2Live.EntityDot>();
 
-        var absent = new List<Poe2Live.EntityDot>();
+        var absent = far ?? new List<Poe2Live.EntityDot>();
         foreach (var (id, dot) in _seen)      // removing while enumerating is allowed on Dictionary
         {
             var monster = IsMonster(dot);

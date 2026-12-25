@@ -362,9 +362,16 @@ public sealed record RenderContext(
     // Map markers: the game's own icons (RadarSettings.GameIcons), their scale, and rule texts next to them.
     bool GameIcons = true,
     float GameIconScale = 1f,
+    float MapOpacity = 1f,
+    bool MapClearCenter = false,
+    GameScreen Screen = GameScreen.None,   // what of the game covers the world
     bool ShowIconLabels = true,
     // Brief on-screen notice (e.g. "Price unit: Divine" after the unit hotkey); null = none.
     string? Toast = null,
     // Menu animation (NavMenuMotion): 0 = only the mark, 1 = header bar; then 1 = list fully down.
     float NavOpen = 0f,
     float NavDrop = 0f);
+
+/// <summary>None: the world. Window: one beside it, with the mouse (inventory, stash). Full: a screen that took its place (any window with a
+/// controller, the pause menu).</summary>
+public enum GameScreen { None, Window, Full }

@@ -75,5 +75,15 @@ public sealed class PanelLayoutTests
         Assert.False(Poe2CurrencyExchange.IsBook([new(48760, 44336, 1028534448), new(12504, 15694, 1028534488), new(12536, 15694, 490290160), new(0, 0, 0), new(0, 0, 1028534544), new(12560, 15694, 1028534576)]));
         Assert.False(Poe2CurrencyExchange.IsBook([new(0, 0, 5)]));
         Assert.False(Poe2CurrencyExchange.IsBook([]));
+        Assert.False(Poe2CurrencyExchange.IsBook([new(51, 50, 3145776), new(38, 48, 101)]));                    // text read as numbers
+        Assert.False(Poe2CurrencyExchange.IsBook([new(50, 1, 5), new(40, 1, 5), new(60, 1, 5)]));               // not sorted by price
+    }
+
+    [Fact]
+    public void Only_untouched_map_colors_are_lightened()
+    {
+        var old = new POE2Radar.Overlay.Config.TerrainSettings { InteriorColor = "#506482", InteriorOpacity = 0.118f, EdgeColor = "#FF0000", EdgeOpacity = 0.706f };
+        old.LightenIfStock();
+        Assert.True(old.InteriorOpacity < 0.05f); Assert.Equal("#FF0000", old.EdgeColor); Assert.Equal(0.706f, old.EdgeOpacity);
     }
 }

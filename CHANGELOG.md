@@ -2,6 +2,21 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## 0.28.0 (2026-12-24)
+
+### Changed
+
+- **The map is much easier to see through.** The gray wash over the ground is almost gone, the walls are a thin pale line, and the terrain fades around your character. "Map strength" on the Radar page makes it fainter or stronger. Colors you picked yourself are kept.
+- **Enemies show up from farther away**: about 290 grid cells instead of 210, as far as the game itself knows of them. The far ones are a little fainter.
+
+### Fixed
+
+- **The map closes under the game's screens**: character, stash, vendors, Currency Exchange and the pause menu.
+- **Every Abyss coffer is a chest on the map.** Only the rare ones were. The others left the finished pit as the only marker.
+- **With a controller, the item you have selected gets its price**, the price check (F2) reads it, and panels keep off its tooltip, like with the mouse.
+- The Currency Exchange guide finds the order book by its shape, so it no longer depends on where the controller's window keeps it.
+- Opened chests leave the map.
+
 ## 0.27.1 (2026-12-24)
 
 ### Changed
