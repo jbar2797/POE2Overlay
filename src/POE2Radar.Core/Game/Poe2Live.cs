@@ -62,6 +62,9 @@ public sealed partial class Poe2Live
         _ui = new GameUi(reader);
     }
 
+    /// <summary>The UI tree as this reader sees it, for the other readers of the same thread.</summary>
+    public GameUi Ui => _ui;
+
     /// <summary>Whether the game is showing its controller interface.</summary>
     public bool ControllerMode(nint inGameState) => _ui.Resolve(inGameState).Controller;
 
@@ -1375,7 +1378,7 @@ public sealed partial class Poe2Live
     /// </summary>
     public MapUi ReadMap(nint inGameState, nint areaInstance)
     {
-        var root = _ui.Resolve(inGameState).Root;
+        var root = _ui.Root(inGameState);
         if (areaInstance != _mapCacheKey || root != _mapCacheRoot)
         {
             _mapCacheKey = areaInstance;
@@ -1942,7 +1945,7 @@ public sealed partial class Poe2Live
     public ExpeditionUiScan ScanExpeditionUi(nint inGameState, bool wantTexts)
     {
         var texts = new List<string>();
-        var uiRoot = _ui.Resolve(inGameState).Root;
+        var uiRoot = _ui.Root(inGameState);
         if (uiRoot == 0) return new ExpeditionUiScan(0, texts);
         const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
         nint hud = 0;

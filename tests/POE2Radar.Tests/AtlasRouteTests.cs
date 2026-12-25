@@ -97,6 +97,18 @@ public sealed class AtlasRouteTests
     }
 
     [Fact]
+    public void A_needed_map_behind_another_locked_one_is_reached_through_it()
+    {
+        // open - b - a - goal: b is locked by a beam of its own, so a can't be the first one.
+        Grid open = (0, 0), b = (2, 0), a = (1, 0), goal = (3, 0), far = (9, 9);
+        var graph = Graph((open, b), (b, a), (a, goal), (b, goal), (far, (9, 8)));
+        var r = Route(graph, [Beam(a, goal), Beam(b, goal), Beam(far, b, "WaterMaelstrom")], [Node(open, Open), Node(a, Closed), Node(b, Closed), Node(far, Closed), Node(goal, Closed, "Goal")]);
+        Assert.Equal("ok", r.Status);
+        Assert.Equal([b, a], r.Stops!);
+        Assert.Equal(3, r.Hops);   // open, b, a
+    }
+
+    [Fact]
     public void Hop_limit_counts_every_map_to_run()
     {
         Grid open = (0, 0), a = (1, 0), b = (0, 1), goal = (1, 1);

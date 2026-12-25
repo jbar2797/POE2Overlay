@@ -7,6 +7,8 @@ namespace POE2Radar.Core.Game;
 /// <para>With mouse and keyboard every window is a direct child of the root. With a controller the windows sit a few levels deeper,
 /// inside <see cref="Poe2Offsets.ControllerUi.PanelsParent"/>, so <see cref="Find"/> also tries the visible elements below the root.
 /// The tree changes as windows open, so that wider search is repeated at most every <see cref="SearchIntervalMs"/>.</para>
+///
+/// <para>Readers of the same thread share one of these (<see cref="Poe2Live.Ui"/>), so the tree is walked once for all their windows.</para>
 /// </summary>
 public sealed class GameUi
 {
@@ -20,26 +22,27 @@ public sealed class GameUi
     private readonly MemoryReader _reader;
     private readonly object _lock = new();   // Poe2Atlas is shared by the world and API threads
     private readonly Dictionary<string, long> _retryAt = new();
-    private readonly List<nint> _hosts = new();
+    private readonly List<nint> _hosts = new();     // the root and the visible elements below it that have children
+    private readonly List<nint> _windows = new();   // the same without the root, one level deeper: what FindPanel looks at
     private long _hostsUntil;
     private nint _root;
-    private nint _modeRoot;
-    private long _modeUntil;
-    private bool _controller;
+    private sealed record Mode(nint Root, bool Controller, long Until);
+    private volatile Mode? _mode;
 
     public GameUi(MemoryReader reader) => _reader = reader;
 
+    /// <summary>The root alone: one read, for whoever doesn't care about the input (the render thread, every frame).</summary>
+    public nint Root(nint inGameState) => inGameState == 0 ? 0 : Ptr(inGameState + Poe2.InGameState.UiRoot);
+
     public Active Resolve(nint inGameState)
     {
-        var root = inGameState == 0 ? 0 : Ptr(inGameState + Poe2.InGameState.UiRoot);
+        var root = Root(inGameState);
         if (root == 0) return default;
-        lock (_lock)
-        {
-            var now = Environment.TickCount64;
-            // Checked again now and then: a tree that is still being built has no windows yet, and an address can be reused.
-            if (root != _modeRoot || now >= _modeUntil) { _modeRoot = root; _modeUntil = now + SearchIntervalMs; _controller = HasPanelsParent(root); }
-            return new Active(root, _controller);
-        }
+        // Checked again now and then: a tree that is still being built has no windows yet, and an address can be reused. No lock: a search
+        // that is under way must not hold up who only asks for the input.
+        var now = Environment.TickCount64;
+        if (_mode is not { } mode || mode.Root != root || now >= mode.Until) _mode = mode = new Mode(root, HasPanelsParent(root), now + SearchIntervalMs);
+        return new Active(root, mode.Controller);
     }
 
     private bool HasPanelsParent(nint root)
@@ -64,40 +67,50 @@ public sealed class GameUi
     {
         var ui = Resolve(inGameState);
         if (ui.Root == 0) return 0;
-        if (!ui.Controller) return probe(ui.Root);
+        return ui.Controller ? Search(key, ui.Root, _hosts, probe) : probe(ui.Root);
+    }
+
+    private nint Search(string key, nint root, List<nint> among, Func<nint, nint> probe)
+    {
         lock (_lock)
         {
             var now = Environment.TickCount64;
-            if (ui.Root != _root) { _root = ui.Root; _hostsUntil = 0; _retryAt.Clear(); }
+            if (root != _root) { _root = root; _hostsUntil = 0; _retryAt.Clear(); }
             if (_retryAt.TryGetValue(key, out var at) && now < at) return 0;
-            if (now >= _hostsUntil) { CollectHosts(ui.Root); _hostsUntil = now + SearchIntervalMs; }
-            foreach (var host in _hosts)
-                if (probe(host) is var found && found != 0) return found;
+            if (now >= _hostsUntil) { CollectHosts(root); _hostsUntil = now + SearchIntervalMs; }
+            foreach (var el in among)
+                if (probe(el) is var found && found != 0) return found;
             _retryAt[key] = now + SearchIntervalMs;
             return 0;
         }
     }
 
-    /// <summary>The visible window that <paramref name="match"/> recognises, or 0.</summary>
-    public nint FindPanel(string key, nint inGameState, Func<nint, bool> match) => Find(key, inGameState, host =>
+    /// <summary>The visible window that <paramref name="match"/> recognises, or 0. With a controller only elements with children are asked
+    /// about, each one once.</summary>
+    public nint FindPanel(string key, nint inGameState, Func<nint, bool> match)
     {
-        if (!Children(host, out var first, out var n)) return 0;
+        var ui = Resolve(inGameState);
+        if (ui.Root == 0) return 0;
+        // The list is up to one interval old: a window that closed meanwhile doesn't count.
+        if (ui.Controller) return Search(key, ui.Root, _windows, el => match(el) && Visible(el) ? el : 0);
+        if (!Children(ui.Root, out var first, out var n)) return 0;
         for (long i = 0; i < n; i++)
             if (Ptr(first + (nint)(i * 8)) is var el && el != 0 && Visible(el) && match(el)) return el;
         return 0;
-    });
+    }
 
     private void CollectHosts(nint root)
     {
-        _hosts.Clear();
+        _hosts.Clear(); _windows.Clear();
         var seen = new HashSet<nint> { root };
         var queue = new Queue<(nint El, int Depth)>(); queue.Enqueue((root, 0));
         while (queue.Count > 0 && _hosts.Count < MaxHosts)
         {
             var (el, depth) = queue.Dequeue();
             if (!Children(el, out var first, out var n)) continue;
+            if (depth > 0) _windows.Add(el);
+            if (depth > MaxDepth) continue;
             _hosts.Add(el);
-            if (depth == MaxDepth) continue;
             for (long i = 0; i < n; i++)
                 if (Ptr(first + (nint)(i * 8)) is var child && child != 0 && Visible(child) && seen.Add(child)) queue.Enqueue((child, depth + 1));
         }

@@ -25,7 +25,8 @@ public sealed class Poe2CurrencyExchange
     private readonly GameUi _ui;
     private nint _panel; // cached panel element (0 = closed / unresolved)
 
-    public Poe2CurrencyExchange(MemoryReader reader) { _reader = reader; _ui = new GameUi(reader); }
+    /// <param name="ui">The UI tree to share with the other readers of the same thread; null = its own.</param>
+    public Poe2CurrencyExchange(MemoryReader reader, GameUi? ui = null) { _reader = reader; _ui = ui ?? new GameUi(reader); }
 
     /// <summary>One order-book row: amounts the order receives/gives + listed stock. Ratio is Get/Give.</summary>
     public readonly record struct StockEntry(int Get, int Give, int ListedCount)

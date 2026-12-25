@@ -284,23 +284,26 @@ public sealed class DisplayRules
     }
 
     /// <summary>Points the saved stock mechanic rules at the mechanic's own path. A bare "Shrine" or "Ritual" also matched effects, daemons and
-    /// scenery. Only a match list that is still the stock one is touched. True when something changed.</summary>
+    /// scenery. Only a rule that is still the stock one is touched: same name and match list, not aimed at anything else (monsters, say) and not
+    /// hiding. True when something changed.</summary>
     public static bool TightenMechanics(List<DisplayRule> rules)
     {
         const string shrine = "Metadata/Shrines/";
         var changed = false;
-        void Retarget(string[] stock, string exact)
+        static bool Stock(DisplayRule r, string name) => !r.Hide && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)
+            && r.Categories.All(c => c.Equals("Object", StringComparison.OrdinalIgnoreCase) || c.Equals("Other", StringComparison.OrdinalIgnoreCase));
+        void Retarget(string name, string[] stock, string exact)
         {
-            foreach (var r in rules.Where(r => r.Match.Count == stock.Length && stock.All(s => r.Match.Contains(s, StringComparer.OrdinalIgnoreCase))))
+            foreach (var r in rules.Where(r => Stock(r, name) && r.Match.Count == stock.Length && stock.All(s => r.Match.Contains(s, StringComparer.OrdinalIgnoreCase))))
             { r.Match = new() { exact }; changed = true; }
         }
         // The old bare "Shrine" sits before the real shrine rule and hides it: with both, the bare one goes.
         if (rules.Any(r => r.Enabled && r.Match.Contains(shrine)))
             changed |= rules.RemoveAll(r => r.Enabled && !r.Hide && r.Categories.Count == 0 && r.Name == "Shrine" && r.Match is ["Shrine"]) > 0;
-        Retarget(["Shrine"], shrine);
-        Retarget(["Ritual"], "Leagues/Ritual/");
-        Retarget(["Breach", SeenMemory.BreachPath], SeenMemory.BreachPath);
-        Retarget(["Essence", "MiscellaneousObjects/Monolith"], "MiscellaneousObjects/Monolith");
+        Retarget("Shrine", ["Shrine"], shrine);
+        Retarget("Ritual", ["Ritual"], "Leagues/Ritual/");
+        Retarget("Breach", ["Breach", SeenMemory.BreachPath], SeenMemory.BreachPath);
+        Retarget("Essence", ["Essence", "MiscellaneousObjects/Monolith"], "MiscellaneousObjects/Monolith");
         return changed;
     }
 

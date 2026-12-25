@@ -39,7 +39,8 @@ public sealed class Poe2Atlas
 
     private readonly GameUi _ui;
 
-    public Poe2Atlas(MemoryReader reader) { _reader = reader; _ui = new GameUi(reader); }
+    /// <param name="ui">The UI tree to share with the other readers of the same thread; null = its own.</param>
+    public Poe2Atlas(MemoryReader reader, GameUi? ui = null) { _reader = reader; _ui = ui ?? new GameUi(reader); }
 
     /// <summary>One map archetype: its internal code ("MapSteppe"), display name ("Steppe"), an id
     /// (tracks roughly with tier/level), and the address of its parsed runtime object.</summary>
@@ -375,7 +376,7 @@ public sealed class Poe2Atlas
     public List<AtlasNodeLive> ReadNodes(nint inGameState)
     {
         var nodes = new List<AtlasNodeLive>();
-        if (_ui.Resolve(inGameState).Root == 0) return nodes;
+        if (_ui.Root(inGameState) == 0) return nodes;
 
         lock (_nodeLock) // called from both the tick thread (BuildAtlasMarks) and the API thread (AtlasJson)
         {

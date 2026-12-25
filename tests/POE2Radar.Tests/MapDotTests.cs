@@ -92,6 +92,22 @@ public sealed class MapDotTests : IDisposable
     }
 
     [Fact]
+    public void Custom_rules_with_the_stock_words_are_left_alone()
+    {
+        List<DisplayRule> rules =
+        [
+            new() { Name = "Ritual mobs", Match = ["Ritual"] },
+            new() { Name = "Ritual", Match = ["Ritual"], Categories = ["Monster"] },
+            new() { Name = "Shrine", Match = ["Shrine"], Hide = true },
+        ];
+        Assert.False(DisplayRules.TightenMechanics(rules));
+        Assert.Equal(["Ritual", "Ritual", "Shrine"], rules.Select(r => Assert.Single(r.Match)));
+        List<DisplayRule> stock = [new() { Name = "Ritual", Match = ["Ritual"], Categories = ["Object", "Other"] }];
+        Assert.True(DisplayRules.TightenMechanics(stock));
+        Assert.Equal(["Leagues/Ritual/"], stock[0].Match);
+    }
+
+    [Fact]
     public void Remembered_rare_is_forgotten_once_seen_dead()
     {
         var seen = new SeenMemory();

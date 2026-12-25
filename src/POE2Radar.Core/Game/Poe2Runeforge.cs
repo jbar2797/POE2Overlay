@@ -29,7 +29,8 @@ public sealed class Poe2Runeforge
     private DateTime _nextResolveUtc = DateTime.MinValue;
     private const int ResolveThrottleMs = 120; // the fingerprint walk is cheap, but no need every frame
 
-    public Poe2Runeforge(MemoryReader reader) { _reader = reader; _ui = new GameUi(reader); }
+    /// <param name="ui">The UI tree to share with the other readers of the same thread; null = its own.</param>
+    public Poe2Runeforge(MemoryReader reader, GameUi? ui = null) { _reader = reader; _ui = ui ?? new GameUi(reader); }
 
     /// <summary>One visible reward row: parsed count + name, and its SCREEN-space rect (already scaled
     /// for the given window size). Price lookup + drawing happen overlay-side.</summary>
@@ -45,7 +46,7 @@ public sealed class Poe2Runeforge
     {
         PanelOpen = false;
         var result = new List<RuneReward>();
-        if (_ui.Resolve(inGameState).Root == 0) { _panel = 0; return result; }
+        if (_ui.Root(inGameState) == 0) { _panel = 0; return result; }
 
         // Re-resolve on a throttle, or immediately when we have no cached panel (so it appears promptly
         // on open). Resolution returns 0 when the gate element is hidden — i.e. the panel is closed —

@@ -30,6 +30,16 @@ public sealed class ReliabilityTests
         Assert.Empty(told);
     }
 
+    [Fact]
+    public void Part_that_breaks_again_after_recovering_is_told_again_but_a_flickering_one_is_not()
+    {
+        var told = new List<string>(); var steps = new StepGuard(told.Add, () => 0);
+        void Passes(int n, bool fail) { for (var i = 0; i < n; i++) steps.Run("Atlas", () => { if (fail) throw new InvalidOperationException("test"); }); }
+        Passes(StepGuard.BrokenAfter, true); Assert.Single(told);
+        Passes(StepGuard.RecoveredAfter - 1, false); Passes(StepGuard.BrokenAfter, true); Assert.Single(told);
+        Passes(StepGuard.RecoveredAfter, false); Passes(StepGuard.BrokenAfter, true); Assert.Equal(2, told.Count);
+    }
+
     private static void Kill(MonsterReadCheck c, uint id, bool? flag) { c.Observe(id, flag, 5, 9); c.Observe(id, flag, 0, 9); }
 
     [Fact]

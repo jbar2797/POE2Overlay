@@ -126,7 +126,8 @@ public static class AtlasNav
 
     /// <summary>The fewest maps that finish every one of <paramref name="needs"/> and then reach <paramref name="goal"/>. A finished map opens
     /// all its neighbours for good, so the maps form a tree, not one line: each need joins at the closest map already in the plan or at any
-    /// map open now. Every need is tried as the first one and the smallest plan wins. Null when one of them can't be reached.</summary>
+    /// map open now. Every need is tried as the first one and the smallest plan wins; an order that gets stuck is skipped (a need may only be
+    /// reachable through another). Null when no order works.</summary>
     public static GoalResult? RouteWithNeeds(IReadOnlyDictionary<(int X, int Y), List<(int, int)>> graph, IReadOnlyCollection<(int X, int Y)> open,
         IReadOnlyList<(int X, int Y)> needs, (int X, int Y) goal, IReadOnlySet<(int X, int Y)>? closed = null)
     {
@@ -149,12 +150,13 @@ public static class AtlasNav
                     if (viaRun.TryGetValue(need, out var a) && a.Count - 1 < legCost) { leg = a; legCost = a.Count - 1; }
                     if (viaOpen.TryGetValue(need, out var b) && b.Count < legCost) { leg = b; legCost = b.Count; }
                 }
-                if (leg == null) return null;
+                if (leg == null) break;
                 legs.Add(leg);
                 foreach (var map in leg) { if (inRun.Add(map)) run.Add(map); if (left.Remove(map)) stops.Add(map); }
             }
+            if (left.Count > 0) continue;
             // The goal opens next to any finished map; from the last one run when several touch it.
-            if (!ShortestRoutes(graph, Enumerable.Reverse(run), [goal], closed).TryGetValue(goal, out var last)) return null;
+            if (!ShortestRoutes(graph, Enumerable.Reverse(run), [goal], closed).TryGetValue(goal, out var last)) continue;
             legs.Add(last);
             foreach (var map in last) if (map != goal && inRun.Add(map)) run.Add(map);
             if (best == null || run.Count < best.Hops) best = new GoalResult(goal, last, run.Count, "ok", legs, stops);

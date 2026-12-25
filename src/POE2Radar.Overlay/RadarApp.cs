@@ -332,9 +332,10 @@ public sealed class RadarApp : IDisposable
         _liveRender = new Poe2Live(_readerRender, gameStateSlot);
         _readerApi = new MemoryReader(process);
         _liveApi = new Poe2Live(_readerApi, gameStateSlot);
-        _atlas = new Poe2Atlas(reader);
-        _runeforge = new Poe2Runeforge(reader);   // world-thread reader stack
-        _exchange = new Poe2CurrencyExchange(reader); // world-thread reader stack (same as _runeforge)
+        UiLayout.Locate(reader);   // a scan of the game's code: here, so that no loop has to wait for it
+        _atlas = new Poe2Atlas(reader, _live.Ui);
+        _runeforge = new Poe2Runeforge(reader, _live.Ui);   // world-thread reader stack
+        _exchange = new Poe2CurrencyExchange(reader, _live.Ui); // world-thread reader stack (same as _runeforge)
         _window = OverlayWindow.Create();
         _renderer = new OverlayRenderer(_window);
         // Clicking a legend row toggles that landmark in the path selection. Purely local UI — the
@@ -2608,12 +2609,16 @@ public sealed class RadarApp : IDisposable
 
 
         // Rebuild the unified navigation-target list (tiles + entity POIs) for this tick.
-        _steps.Run("Map targets", () => _navTargets = BuildNavTargets(player));
+        // If it fails in a new area, the old area's targets and selection go (entity ids repeat between areas) and the area counts as
+        // entered on the first pass that works, so its automatic routes are not lost.
+        var newArea = areaInstance != _navTargetsArea; var targetsBuilt = false;
+        _steps.Run("Map targets", () => { _navTargets = BuildNavTargets(player); targetsBuilt = true; },
+            () => { if (newArea) { _navTargets = new(); LeaveArea(); } });
 
         // On a zone change: drop the (now-stale) selection, then apply the persistent
         // auto-nav patterns against the new zone's targets. Keyed off the AreaInstance
         // address (a fresh object per area), same signal the per-area caches use.
-        if (areaInstance != _navTargetsArea)
+        if (newArea && targetsBuilt)
         {
             _navTargetsArea = areaInstance;
             OnAreaChanged(areaHash, areaCode);
@@ -3218,6 +3223,19 @@ public sealed class RadarApp : IDisposable
 
     /// <summary>The Vaal Ruins with the Temple Console: the waygate is a few steps away, so no route starts on its own (F6 still picks it).</summary>
     private const string TempleHub = "IncursionHubEndgame";
+
+    /// <summary>Saves what was selected in the area we left and clears it, before the new area's targets are known.</summary>
+    private void LeaveArea()
+    {
+        lock (_navLock)
+        {
+            if (_selectionAreaHash == 0) return;   // already left
+            RememberZoneSelection(_selectionAreaHash, _selectedIds);
+            _selectedIds.Clear();
+            _selectionAreaHash = 0;
+        }
+        _selectedPaths = new List<SelectedPath>();
+    }
 
     /// <summary>Zone change: remember the leaving zone's selection (by its instance hash), then either
     /// RESTORE the selection we previously had for the zone we're entering (so a town round-trip keeps
