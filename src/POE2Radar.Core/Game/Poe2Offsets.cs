@@ -686,6 +686,9 @@ public static class Poe2
         public const int WorldArea   = 0x320; // WorldAreas row pointer (1.0 upstream; pre-1.0 fork read it at 0x300)
         public const int Content     = 0x338; // optional EndgameMapAtlas row pointer (pre-1.0: 0x310)
         public const int GridPos     = 0x348; // signed (X,Y), verified against all 584 live graph edges (pre-1.0: 0x320)
+        // ✓ live 2026-12-24 (all 610 nodes against the pin model the game draws): bits 0-1 = progress (1/2 available, 3 completed), 0x04 = CORRUPTED
+        // (not "locked"), 0x08 = corruption nexus, 0x10 = has content. Compare progress with StateProgressMask: 5 = available, 7 = completed.
+        public const byte StateProgressMask = 0x03;
         public const int State       = 0x357; // low nibble, verified against the Atlas map preview (pre-1.0: nodeData status = el+0x32F). Fork bits on the full byte: 0x04 locked, 0x10 has content.
         public const int Biome       = 0x356;
         public const int MapNodeId   = 0x358; // node index, which can repeat across regions
@@ -736,7 +739,7 @@ public static class Poe2
                                                // 2026-09-05: was 0x2CF, which now reads a CONSTANT — so every node reported
                                                // Completed=true and `atlasHideCompleted` hid the entire atlas. Re-found by
                                                // --atlas-gridscan's status sweep: {1 x177 accessible, 3 x70 completed, 4 x153 locked}.
-        public const int DataStatusLockedBit     = 0x04; // ✓ live 2026-11-25 — status bit2 = locked
+        public const int DataStatusCorruptedBit  = 0x04; // ✓ live 2026-12-24 — status bit2 = corrupted (was read as "locked"; those nodes use Corrupted_pin_*.ao)
         public const int DataStatusHasContentBit = 0x10; // ✓ live 2026-11-25 — status bit set on nodes carrying content (badge/headline)
         public const int DataMapId   = 0x290;  // ✓ live 2026-09-05 — ptr chain → UTF-16 "MapXxx" (the ROLLED map). 2026-09-05: was 0x2A0.  // ptr chain → UTF-16 "MapXxx"
     }
@@ -799,6 +802,21 @@ public static class Poe2
         /// "the lone non-node element whose +0x300 ∈ node set". <c>currentNode = *(marker + 0x300)</c>, then
         /// read the node's <see cref="AtlasNode.GridPos"/>. Re-discover with <c>--atlas-marker</c>.</summary>
         public const int CurrentMarkerNodePtr = 0x2E8; // ✓ live 2026-09-05. 2026-09-05: was 0x300.
+    }
+
+    /// <summary>The 3D pin of an Atlas node, and the BEAMS that stream from a map to the locked map it helps open (sandstorm of the
+    /// Sacred Reservoir, blood of the Vaal Vault, maelstrom of The Jade Isles). ✓ live 2026-12-24, 29/29 beams (Research <c>--atlas-links</c>).
+    /// A beam is a model attached to the pin of the SOURCE map; it goes away when that map is done. Its direction is the exact grid
+    /// difference, so target = source grid + direction.</summary>
+    public static class AtlasPin
+    {
+        public const int NodeTable = 0x618;       // canvas StdVector, one 24-byte entry per node: +0x08 node element, +0x10 pin
+        public const int EntryStride = 24, EntryElement = 0x08, EntryPin = 0x10;
+        public const int PinEntity = 0x08;        // pin (a transform component) → its entity (Entity.EntityDetailsPtr +8 → model path)
+        public const int Attachments = 0x180;     // on the entity's FIRST component: StdVector of attached models, +0 = child entity
+        public const int AttachmentStride = 0xB0;
+        public const int DirectionX = 0x48, DirectionY = 0x4C;   // on the child's transform component (same vtable as the pin); NEGATED grid difference
+        public const string BeamFolder = "/EndGame_World_Map/", BeamFile = "/direction_beam.ao";   // ".../EndGame_World_Map/<kind>/direction_beam.ao"
     }
 
     /// <summary>The World screen, including the Endgame tab, is a persistent UiRoot child.

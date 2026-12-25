@@ -55,7 +55,7 @@ public readonly record struct AtlasMark(float X, float Y, bool Selected, bool Ha
 /// tracked target tile. <see cref="Points"/> are canvas-space node centers (relPos), projected with the
 /// same atlas transform as the marks; <see cref="Color"/> is the target rule's ring colour ("#RRGGBB" or
 /// null → default); <see cref="Hops"/> is the number of map steps (drawn as a chip at the target).</summary>
-public readonly record struct AtlasRouteInfo(IReadOnlyList<NumVec2> Points, string? Color, int Hops);
+public readonly record struct AtlasRouteInfo(IReadOnlyList<NumVec2> Points, string? Color, int Hops, IReadOnlyList<NumVec2>? Stops = null);
 
 /// <summary>One Expedition logbook boat (atlas "region action button", kind Ocean) linked to the UNREVEALED
 /// islands of its 16x16 grid block. <see cref="Anchor"/> = the boat's node, <see cref="Islands"/> = island node

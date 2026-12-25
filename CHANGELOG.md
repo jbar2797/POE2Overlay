@@ -15,6 +15,8 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Fixed
 
+- **The Atlas route to the Sacred Reservoir goes through the maps that open it.** The ones with essence streaming into it have to be finished first: they get a gold ring and their order (1/3, 2/3, 3/3), and the route covers what is left. Routes no longer pass through a map that is still locked.
+- **Corrupted maps count as open or completed on the Atlas.** They were taken for closed, so routes went around them or started too far away, and "hide completed" kept showing them.
 - **One feature that fails no longer freezes the map.** The rest goes on, the radar says which one stopped, and the log keeps the reason.
 - The Shrine, Ritual, Breach and Essence icons go only on the mechanic itself, not on anything with that word in its name.
 - **Enemy dots go away when the enemy dies.** Beyond portals, blood bursts and other effects that appear where monsters die were drawn as living monsters, so a dot stayed over the corpse.

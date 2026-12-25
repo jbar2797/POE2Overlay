@@ -190,6 +190,18 @@ public sealed class OverlayRenderer : IDisposable
                 // Routes sharing an edge each get their own slot for the arrows, so every colour stays visible.
                 AtlasStroke(rt, ctx, rp, Proj, AtlasColor(ar.Color), 3f, i =>
                     edgeRoutes.TryGetValue(AtlasEdgeKey(rp[i - 1], rp[i]), out var sh) ? (Math.Max(0, sh.IndexOf(ri)) + 0.5f) / sh.Count : 0.5f);
+                // The maps to finish before the target opens: a gold ring and their place in the order.
+                if (ar.Stops is { } stops)
+                    for (var i = 0; i < stops.Count; i++)
+                    {
+                        var p = Proj(stops[i]);
+                        if (!On(p, 0f)) continue;
+                        _bStyle!.Color = gold;
+                        rt.DrawEllipse(new Ellipse(p, 16f * size, 16f * size), _bStyle, 3f * size);
+                        var st = $"{i + 1}/{stops.Count}";
+                        _pen!.Chip(st, p.X - _pen.U(24) - _pen.ChipWidth(st), p.Y - _pen.ChipHeight * 0.5f, gold);
+                    }
+                if (ar.Hops < 0) continue;
                 // Hop-count chip at the target end (only when the target is on-screen).
                 var tgt = Proj(rp[^1]);
                 if (On(tgt, 0f))

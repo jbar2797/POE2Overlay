@@ -224,6 +224,11 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   `+0x00`, Slot `+0x08`. Item = Entity; Mods rarity `+0x94`/identified `+0x90`, affix vecs Implicit `+0xA0`/
   Explicit `+0xB8`/Enchant `+0xD0` (ModArrayStruct stride `0x40`, `+0x28` → Mods.dat row → first qword →
   UTF-16 internal mod id); Stack count `+0x18`; RenderItem art `+0x28`.
+- Atlas maps that must be finished first (✓ live 2026-12-24, Research `--atlas-links`): the "essence" streaming into a locked map is a
+  `direction_beam.ao` model attached to the pin of each SOURCE map (`Poe2Offsets.AtlasPin`); target = source grid + the beam's direction, exact.
+  It disappears when that map is done. `AtlasNav.Needs` asks for ALL of them only for kind "Sandstorm" (Sacred Reservoir, three tethers); for the
+  Vaal Vault and The Jade Isles guides say one linked map holds the key, so those only stop routes going THROUGH the locked map.
+  Node state: bits 0-1 are the progress, 0x04 is CORRUPTED (5 = available, 7 = completed) — always go through `Poe2Atlas.Progress`.
 - Player hideout atlas nodes (✓ live 2026-11-27, Research `--player-hideouts`): content tag
   "Player Hideout" (plain claimable hideouts are tagged "Hideout" — excluded). Node `+0x3B0` = inline
   MSVC std::wstring owner "Name#1234" (+0x10 size, +0x18 cap; cap ≥ 8 ⇒ heap ptr); `+0x3D0` = UNALIGNED

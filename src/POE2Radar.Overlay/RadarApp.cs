@@ -69,7 +69,8 @@ public sealed class RadarApp : IDisposable
     // smooth pan) PLUS the world-walk's baked position as a fallback when that read is rejected (stale/freed
     // element scrolled off-screen, or garbage) — without the fallback those bad reads streaked lines.
     private readonly record struct AtlasPoint(nint El, float Bx, float By);
-    private sealed record AtlasAutoSpec(IReadOnlyList<AtlasPoint> Points, string? Color, int Hops);
+    // Hops < 0 = a side leg of the next spec's route (no number). Stops = the maps to finish first, in order.
+    private sealed record AtlasAutoSpec(IReadOnlyList<AtlasPoint> Points, string? Color, int Hops, IReadOnlyList<AtlasPoint>? Stops = null);
     // Expedition boat -> unrevealed islands of its 16x16 block; Labels[i] = rumour or null (fog label already shows it).
     private sealed record AtlasBoatSpec(AtlasPoint Anchor, IReadOnlyList<AtlasPoint> Islands, IReadOnlyList<string?> Labels);
     private sealed record AtlasRender(bool Open, IReadOnlyList<AtlasMark> Marks, AtlasPoint? Start, AtlasPoint? End, IReadOnlyList<AtlasPoint>? Route, AtlasPoint? Current, IReadOnlyList<AtlasAutoSpec> AutoRoutes, IReadOnlyList<AtlasBoatSpec> Boats)
@@ -2250,7 +2251,7 @@ public sealed class RadarApp : IDisposable
                     {
                         var pl = new List<NumVec2>(spec.Points.Count);
                         foreach (var p in spec.Points) pl.Add(Pt(p));
-                        if (pl.Count >= 2) atlasAutoRoutes.Add(new AtlasRouteInfo(pl, spec.Color, spec.Hops));
+                        if (pl.Count >= 2) atlasAutoRoutes.Add(new AtlasRouteInfo(pl, spec.Color, spec.Hops, spec.Stops?.Select(Pt).ToList()));
                     }
                 }
                 if (ar.Boats is { Count: > 0 } && _settings.AtlasShowBoatLinks)
@@ -3780,8 +3781,8 @@ public sealed class RadarApp : IDisposable
                     marks = arn.Marks.Count,
                     navMarks = arn.Marks.Count(m => m.Nav),
                     current = arn.Current != null,
-                    autoRoutes = arn.AutoRoutes.Count,
-                    hops = arn.AutoRoutes.Select(r => r.Hops).ToArray(),
+                    autoRoutes = arn.AutoRoutes.Count(r => r.Hops >= 0),
+                    hops = arn.AutoRoutes.Where(r => r.Hops >= 0).Select(r => r.Hops).ToArray(),
                     f10Route = arn.Route?.Count ?? 0,
                 } : null,
             },
@@ -3819,8 +3820,10 @@ public sealed class RadarApp : IDisposable
                     accessible = n.Accessible, completed = n.Completed, kind = n.Kind,
                     x = (int)n.X, y = (int)n.Y, map = n.MapName, tags = n.Tags,
                     island = n.IsExpeditionIsland, expeditionArea = n.IsExpeditionArea, areaId = n.EndgameRowId, code = n.MapCode,
-                    rumour = n.Rumour, revealed = n.Revealed,
+                    rumour = n.Rumour, revealed = n.Revealed, grid = new[] { n.GridX, n.GridY },
                 }),
+            // Beams from a map to the locked map it helps open.
+            links = _atlas.Links.Select(l => new { from = new[] { l.From.X, l.From.Y }, to = new[] { l.To.X, l.To.Y }, kind = l.Kind }),
         };
     }
 
@@ -4045,6 +4048,8 @@ public sealed class RadarApp : IDisposable
         if (_settings.AtlasNavTags is { } navT)                                      // …incl. a same-size edit (rename)
             foreach (var t in navT) sig = sig * 31L ^ StringComparer.OrdinalIgnoreCase.GetHashCode(t ?? "");
         sig = sig * 1000003L ^ _atlas.GraphVersion;                                  // re-solve when the graph grows (atlas streams in)
+        var links = _atlas.Links;                                                    // beams to locked maps: read a moment after the nodes
+        foreach (var l in links) sig = sig * 31L ^ l.GetHashCode();
         // Expedition boats: visible boats + their unrevealed islands (changes when a boat becomes usable or a
         // block is sailed). Linking is pure/O(nodes), no extra memory reads.
         var boats = _settings.AtlasShowBoatLinks ? Poe2Atlas.LinkBoats(_atlasButtons, nodes, visibleOnly: true) : new List<Poe2Atlas.AtlasBoatLive>();
@@ -4110,6 +4115,7 @@ public sealed class RadarApp : IDisposable
         }
         var marks = new List<AtlasMark>(128);
         HashSet<nint>? rumourLabelled = null;   // nodes whose teal fog rumour label is drawn (boat links skip their label)
+        HashSet<(int X, int Y)>? completedGrids = null;
         var markGrids = new List<(int X, int Y)>(128);   // parallel to marks: each mark's grid (nearest-only focus pass)
         // Routing inputs gathered alongside the marks: grid→node ELEMENT (so the render thread re-reads each
         // route point's live relPos per frame), the tracked tiles to route to, and each tile's ring colour.
@@ -4197,6 +4203,8 @@ public sealed class RadarApp : IDisposable
             var label = matched != null ? AtlasNav.Label(matched, n) : (isTracked || isNav || isArrow
                 ? (n.Tags is { Count: > 0 } ? n.Tags[0] : (string.IsNullOrEmpty(n.MapName) ? null : n.MapName))
                 : null);   // icon-only fogged marks carry no label (icons alone)
+            if (label != null && !n.Unlocked && links.Count > 0 && AtlasNav.Needs(links, completedGrids ??= AtlasNav.CompletedGrids(nodes), n.Grid) is { Count: > 0 } needs)
+                label += needs.Count == 1 ? " · finish 1 map first" : $" · finish {needs.Count} maps first";
             string? color = matched != null && _settings.AtlasHighlightColors.TryGetValue(matched, out var c) ? c
                 : (groupColor != null && !string.IsNullOrEmpty(n.MapName) && groupColor.TryGetValue(n.RuleName, out var gc) ? gc : null);
             // "Island:<name>" rule → show the plain map name on the overlay.
@@ -4251,11 +4259,19 @@ public sealed class RadarApp : IDisposable
             var routed = new HashSet<(int X, int Y)>();
             foreach (var r in plan.Drawable)
             {
-                var pts = new List<AtlasPoint>(r.Path!.Count);
-                foreach (var gp in r.Path) if (gridToPoint.TryGetValue(gp, out var ep)) pts.Add(ep);
+                List<AtlasPoint> Points(List<(int X, int Y)> grids)
+                {
+                    var l = new List<AtlasPoint>(grids.Count);
+                    foreach (var gp in grids) if (gridToPoint.TryGetValue(gp, out var ep)) l.Add(ep);
+                    return l;
+                }
+                var pts = Points(r.Path!);
                 if (pts.Count < 2) continue;
                 gridColor.TryGetValue(r.Goal, out var col);
-                autoRoutes.Add(new AtlasAutoSpec(pts, col, r.Hops));
+                if (r.Legs != null)
+                    foreach (var leg in r.Legs)
+                        if (leg != r.Path && Points(leg) is { Count: >= 2 } side) autoRoutes.Add(new AtlasAutoSpec(side, col, -1));
+                autoRoutes.Add(new AtlasAutoSpec(pts, col, r.Hops, r.Stops == null ? null : Points(r.Stops)));
                 routed.Add(r.Goal);
             }
             LogNavPlanOnce(plan);
@@ -4311,7 +4327,10 @@ public sealed class RadarApp : IDisposable
 
         if (startGrid is { } start && goalGrid is { } goal)
         {
-            var path = _atlas.FindPath(start, goal);
+            var links = _atlas.Links;
+            var needs = AtlasNav.Needs(links, AtlasNav.CompletedGrids(nodes), goal);
+            needs.Remove(start);
+            var path = (needs.Count > 0 ? AtlasNav.LineWithNeeds(_atlas.GraphView(), start, needs, goal, AtlasNav.Closed(links, nodes)) : null) ?? _atlas.FindPath(start, goal);
             if (path != null) foreach (var p in path) if (gridToPoint.TryGetValue(p, out var rp)) route.Add(rp);
             // Log once per (start,goal) pair so we can see graph connectivity (or the lack of it).
             if (_loggedRoute != (start, goal))
