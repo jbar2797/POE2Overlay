@@ -283,6 +283,27 @@ public sealed class DisplayRules
         return n > 0;
     }
 
+    /// <summary>Points the saved stock mechanic rules at the mechanic's own path. A bare "Shrine" or "Ritual" also matched effects, daemons and
+    /// scenery. Only a match list that is still the stock one is touched. True when something changed.</summary>
+    public static bool TightenMechanics(List<DisplayRule> rules)
+    {
+        const string shrine = "Metadata/Shrines/";
+        var changed = false;
+        void Retarget(string[] stock, string exact)
+        {
+            foreach (var r in rules.Where(r => r.Match.Count == stock.Length && stock.All(s => r.Match.Contains(s, StringComparer.OrdinalIgnoreCase))))
+            { r.Match = new() { exact }; changed = true; }
+        }
+        // The old bare "Shrine" sits before the real shrine rule and hides it: with both, the bare one goes.
+        if (rules.Any(r => r.Enabled && r.Match.Contains(shrine)))
+            changed |= rules.RemoveAll(r => r.Enabled && !r.Hide && r.Categories.Count == 0 && r.Name == "Shrine" && r.Match is ["Shrine"]) > 0;
+        Retarget(["Shrine"], shrine);
+        Retarget(["Ritual"], "Leagues/Ritual/");
+        Retarget(["Breach", SeenMemory.BreachPath], SeenMemory.BreachPath);
+        Retarget(["Essence", "MiscellaneousObjects/Monolith"], "MiscellaneousObjects/Monolith");
+        return changed;
+    }
+
     // ── internals ───────────────────────────────────────────────────────────
 
     /// <summary>Rebuild the immutable precompiled snapshot + bump generation. Call under <see cref="_gate"/>.</summary>

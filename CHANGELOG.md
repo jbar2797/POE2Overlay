@@ -12,6 +12,7 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Fixed
 
+- The Shrine, Ritual, Breach and Essence icons go only on the mechanic itself, not on anything with that word in its name.
 - **Enemy dots go away when the enemy dies.** Beyond portals, blood bursts and other effects that appear where monsters die were drawn as living monsters, so a dot stayed over the corpse.
 - **A dot is always something you can kill.** Tornados, curse zones, tormented spirits and other effects the game counts as monsters no longer get one. Rares and bosses keep their icon while they can't be hit.
 - **The shrine icon no longer follows you** after you take a shrine. It was drawn on the effect that carries the buff.

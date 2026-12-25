@@ -632,6 +632,13 @@ public sealed class RadarApp : IDisposable
             }
             _settings.SuppliesRuleV1 = true; _settings.Save();
         }
+        // One-time, after the ones above (they look for the old terms).
+        if (!_settings.ExactMechanicRulesV1)
+        {
+            var rules = _displayRules.All.ToList();
+            if (DisplayRules.TightenMechanics(rules)) { _displayRules.Replace(rules); Console.WriteLine("Display rules: mechanics match their own path."); }
+            _settings.ExactMechanicRulesV1 = true; _settings.Save();
+        }
         // One-time: broaden the ground-item categories from the old 4 to the full high-value set (now that
         // non-uniques actually price + draw). Only replaces the EXACT old default, so a custom set is kept.
         if (!_settings.GroundDefaultsV2)
