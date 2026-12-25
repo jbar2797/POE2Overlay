@@ -22,10 +22,17 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
 **Offset discovery lives in Research.** The overlay just reads; reverse-engineering/probes live in
 `POE2Radar.Research`. When a patch breaks reads, run the Research probes, re-validate, commit.
 
-**Three-pillar layout.** Exactly three projects:
+**Three-pillar layout.** Exactly three projects ship or probe (plus `tests/POE2Radar.Tests`, below):
 - `src/POE2Radar.Core` — memory plumbing + the PoE2 offset table + the live read layer. Read-side.
 - `src/POE2Radar.Overlay` — tick loop, Direct2D overlay, HTTP API. The deliverable `.exe`.
 - `src/POE2Radar.Research` — dev-time discovery/validation tooling. Never linked into the overlay.
+
+**Tests:** `dotnet test tests/POE2Radar.Tests` (on Linux/WSL add `-p:EnableWindowsTargeting=true`). Pure logic, no game needed: what gets a dot, the
+mechanic rules, `StepGuard`, `MonsterReadCheck`, the updater. A wrong or missing marker gets a case there, with the path seen live.
+
+**What is an enemy.** A dot = something to kill: a health pool above 0 (`EntityDot.IsAlive`) and the game's own flag (`Poe2.Targetable`, `IsUnkillable`).
+Effects live under `/Monsters/` too, so never treat "no health" as alive. `MonsterReadCheck` notices when a patch moves either reading and shows
+everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, work, reset)`: the map is published at the end of the pass.
 
 ## Architecture
 
@@ -132,7 +139,7 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   `ScoutSound.cs` the sound. Its JSON names are Portuguese because the screens and the saved list are PoE2 Round Radar's. Two rules: it only asks with room to spare (`TradeSite.Slack`), and a 429 stops it for 10 minutes at least.
 - Updates (`autoUpdate`): `Updater.cs` checks, downloads, verifies and swaps the exe; `Program.cs` does it before anything starts and `StartNewVersion` opens the new one (`--updated --after <pid>`);
   `RadarApp.WatchForUpdatesAsync` tells about a version that comes out later and `POST /api/update` is the button. It needs a release with `POE2Radar-vX.Y.Z-win-x64.zip` holding `POE2Radar.Overlay.exe`, whose
-  own version is the tag's: **renaming the repository, the zip or the exe leaves every user stuck on the old version.** Development builds never replace themselves.
+  own version is the tag's: **renaming the repository, the zip or the exe leaves every user stuck on the old version.** Only the release workflow passes `-p:ReleaseBuild=true`: without it a build never replaces itself (`Updater.IsRelease`).
 - Built-in keys: `FeatureToggles.BuiltInHotkeys`. Never F12 (Steam screenshot) or F8 (the game's own).
 - Ground prices on hover (`groundItems.onlyOnHover`): `Overlay/GroundHover.cs`.
 - Prices: every price on screen goes through `Pricing/PriceBook.Format(ex, item)`. Pass the item's name: a currency is never measured in itself.

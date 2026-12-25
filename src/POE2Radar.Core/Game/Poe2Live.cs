@@ -1849,7 +1849,13 @@ public sealed partial class Poe2Live
         if (_category.TryGetValue(entity, out var c)) return c;
         var meta = ReadMetadata(entity);
         _meta[entity] = meta;
-        c = meta switch
+        c = CategoryOf(meta);
+        _category[entity] = c;
+        return c;
+    }
+
+    /// <summary>What an entity is, by its metadata path alone.</summary>
+    public static EntityCategory CategoryOf(string meta) => meta switch
         {
             // NPCs FIRST: friendly NPCs (Alva, vendors…) live under "Metadata/Monsters/NPC/…", so the
             // "/NPC/" check must precede "/Monsters/" or they'd be miscategorized as combat monsters
@@ -1868,9 +1874,6 @@ public sealed partial class Poe2Live
             _ when meta.Contains("/Terrain/", StringComparison.Ordinal)     => EntityCategory.Object,
             _                                                              => EntityCategory.Other,
         };
-        _category[entity] = c;
-        return c;
-    }
 
     /// <summary>True for "/Chests/" entities that are destructible scenery (urns, vases, pots…) not loot chests.</summary>
     private static bool IsBreakableProp(string meta) =>

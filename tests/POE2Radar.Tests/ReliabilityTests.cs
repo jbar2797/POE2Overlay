@@ -1,0 +1,83 @@
+using POE2Radar.Core.Game;
+using POE2Radar.Overlay;
+using POE2Radar.Overlay.Diagnostics;
+using Xunit;
+
+namespace POE2Radar.Tests;
+
+public sealed class ReliabilityTests
+{
+    [Fact]
+    public void Failing_part_is_reset_reported_once_and_does_not_stop_the_others()
+    {
+        var told = new List<string>(); int resets = 0, others = 0;
+        var steps = new StepGuard(told.Add, () => 0);
+        for (var i = 0; i < StepGuard.BrokenAfter * 3; i++)
+        {
+            steps.Run("Ritual", () => throw new InvalidOperationException("test"), () => resets++);
+            steps.Run("Atlas", () => others++);
+        }
+        Assert.Equal(["Ritual"], told);
+        Assert.Equal(StepGuard.BrokenAfter * 3, resets);
+        Assert.Equal(StepGuard.BrokenAfter * 3, others);
+    }
+
+    [Fact]
+    public void Failing_now_and_then_is_not_reported()
+    {
+        var told = new List<string>(); var steps = new StepGuard(told.Add, () => 0);
+        for (var i = 0; i < 500; i++) { var fail = i % 2 == 0; steps.Run("Atlas", () => { if (fail) throw new InvalidOperationException("test"); }); }
+        Assert.Empty(told);
+    }
+
+    private static void Kill(MonsterReadCheck c, uint id, bool? flag) { c.Observe(id, flag, 5, 9); c.Observe(id, flag, 0, 9); }
+
+    [Fact]
+    public void Flag_hides_nothing_until_it_has_been_seen_working()
+    {
+        var c = new MonsterReadCheck();
+        c.Observe(1, false, 5, 9); Assert.False(c.FlagTrusted);
+        c.Observe(2, true, 5, 9); Assert.True(c.FlagTrusted);
+    }
+
+    [Fact]
+    public void Flag_is_dropped_when_untargetable_monsters_keep_dying()
+    {
+        var c = new MonsterReadCheck(); c.Observe(1, true, 5, 9);
+        for (uint i = 2; i < 2 + MonsterReadCheck.EnoughDeaths; i++) Kill(c, i, false);
+        Assert.True(c.FlagBroken); Assert.False(c.FlagTrusted);
+    }
+
+    [Fact]
+    public void Normal_play_with_some_spirits_raises_nothing()
+    {
+        var c = new MonsterReadCheck();
+        for (uint i = 1; i <= 100; i++) Kill(c, i, true);
+        for (uint i = 200; i < 230; i++) { Kill(c, i, false); Kill(c, i + 100, null); c.Observe(i + 200, true, 0, 0); }
+        Assert.False(c.FlagBroken); Assert.False(c.HealthBroken); Assert.True(c.FlagTrusted);
+    }
+
+    [Fact]
+    public void Dormant_area_is_no_false_alarm()
+    {
+        var c = new MonsterReadCheck();
+        for (uint i = 1; i <= 100; i++) c.Observe(i, false, 9, 9);
+        Assert.False(c.FlagBroken);
+    }
+
+    [Fact]
+    public void Missing_health_everywhere_is_noticed_and_recovers()
+    {
+        var c = new MonsterReadCheck();
+        for (uint i = 1; i <= MonsterReadCheck.Enough; i++) c.Observe(i, true, 0, 0);
+        Assert.True(c.HealthBroken);
+        c.Observe(500, true, 5, 9); Assert.False(c.HealthBroken);
+    }
+
+    [Fact]
+    public void Local_build_never_replaces_itself()
+    {
+        Assert.False(Updater.IsRelease);
+        Assert.False(Updater.ForThisProgram().CanInstall);
+    }
+}
