@@ -23,6 +23,6 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       - name: Build
-        run: dotnet build POE2Radar.slnx
+        run: dotnet build POE2Overlay.slnx
       - name: Test
-        run: dotnet test tests/POE2Radar.Tests
+        run: dotnet test tests/POE2Overlay.Tests

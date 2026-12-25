@@ -4,7 +4,7 @@ The screens' source lives there (https://github.com/ThePoyer/poe2-round-radar, M
 bridge to this radar and the list of pages. Never edit Web/Tools by hand."""
 import os, shutil, subprocess, sys
 
-app = os.path.abspath(sys.argv[1]); out = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "POE2Radar.Overlay", "Web", "Tools"))
+app = os.path.abspath(sys.argv[1]); out = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "POE2Overlay.App", "Web", "Tools"))
 if "--build" in sys.argv: subprocess.run("npx ng build --configuration plus", cwd=app, shell=True, check=True)
 src = os.path.join(app, "dist", "plus", "browser")
 if not os.path.exists(os.path.join(src, "index.html")): sys.exit("Build it first (--build).")

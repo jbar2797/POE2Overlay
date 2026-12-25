@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parents[1] / "src/POE2Radar.Overlay/Assets/GameIcons"
+OUT = HERE.parents[1] / "src/POE2Overlay.App/Assets/GameIcons"
 GAME = sys.argv[1] if len(sys.argv) > 1 else "C:/Program Files (x86)/Steam/steamapps/common/Path of Exile 2"
 CELL, GAME_COLS, COLS = 64, 14, 32
 

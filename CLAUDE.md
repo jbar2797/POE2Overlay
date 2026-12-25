@@ -1,8 +1,11 @@
-# PoE2 Round Radar Plus (POE2Radar) — Contributor Guide
+# POE2Overlay: Contributor Guide
 
-**Name.** Everything the user reads says "PoE2 Round Radar Plus" ("Radar Plus" next to the mark in the in-game menu, where the full name
-would cover the game). The repository is `POE2Overlay`; the exe, zip, namespaces, window classes, settings folder and User-Agents stay
-`POE2Radar`: the update check and existing installs depend on them.
+**Name.** POE2Overlay everywhere: repository, exe, zip, namespaces, window classes, settings folder, User-Agents. The app project is
+`POE2Overlay.App` (its exe is `POE2Overlay.exe`). Until 0.28.4 it was "PoE2 Round Radar Plus" / `POE2Radar`; those names stay only in the
+changelog, the license and the credits. "PoE2 Round Radar", without Plus, is another project we build on (`docs/CREDITS.md`).
+
+**Docs.** `README.md` is for players: short, plain, no technical words. Details for them go in `docs/GUIDE.md`, for developers in
+`CONTRIBUTING.md` and here. Never promise that an account is safe. Settings shared by all projects are in `Directory.Build.props`.
 
 External memory-reading **map/radar overlay for Path of Exile 2**. .NET 10, Windows, x64 only.
 Reads game state out of process (no injection) and draws an overlay; it never
@@ -14,7 +17,7 @@ update checks (`Updater.Repo`) and pull requests are this repository's own. Neve
 ## Non-negotiable rules
 
 **PoE2, not PoE1.** Offsets are PoE2-specific and drift with patches. Validated values live in
-`Game/Poe2Offsets.cs` (marked `✓` when confirmed live); re-discover via the `POE2Radar.Research` probes.
+`Game/Poe2Offsets.cs` (marked `✓` when confirmed live); re-discover via the `POE2Overlay.Research` probes.
 
 **Stay external.** Memory access via `OpenProcess` + `ReadProcessMemory`. **Never** inject into the
 PoE2 process — no DLL injection, no function hooking, no packet manipulation.
@@ -23,14 +26,14 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
 …). The auto-flask that did was removed on 2026-12-23: too risky. The radar only shows information.
 
 **Offset discovery lives in Research.** The overlay just reads; reverse-engineering/probes live in
-`POE2Radar.Research`. When a patch breaks reads, run the Research probes, re-validate, commit.
+`POE2Overlay.Research`. When a patch breaks reads, run the Research probes, re-validate, commit.
 
-**Three-pillar layout.** Exactly three projects ship or probe (plus `tests/POE2Radar.Tests`, below):
-- `src/POE2Radar.Core` — memory plumbing + the PoE2 offset table + the live read layer. Read-side.
-- `src/POE2Radar.Overlay` — tick loop, Direct2D overlay, HTTP API. The deliverable `.exe`.
-- `src/POE2Radar.Research` — dev-time discovery/validation tooling. Never linked into the overlay.
+**Three-pillar layout.** Exactly three projects ship or probe (plus `tests/POE2Overlay.Tests`, below):
+- `src/POE2Overlay.Core` — memory plumbing + the PoE2 offset table + the live read layer. Read-side.
+- `src/POE2Overlay.App` — tick loop, Direct2D overlay, HTTP API. The deliverable `.exe`.
+- `src/POE2Overlay.Research` — dev-time discovery/validation tooling. Never linked into the overlay.
 
-**Tests:** `dotnet test tests/POE2Radar.Tests` (on Linux/WSL add `-p:EnableWindowsTargeting=true`). Pure logic, no game needed: what gets a dot, the
+**Tests:** `dotnet test tests/POE2Overlay.Tests` (on Linux/WSL add `-p:EnableWindowsTargeting=true`). Pure logic, no game needed: what gets a dot, the
 mechanic rules, `StepGuard`, `MonsterReadCheck`, the updater. A wrong or missing marker gets a case there, with the path seen live.
 
 **What is an enemy.** A dot = something to kill: a health pool above 0 (`EntityDot.IsAlive`) and the game's own flag (`Poe2.Targetable`, `IsUnkillable`).
@@ -39,7 +42,7 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
 
 ## Architecture
 
-**Entry point:** `src/POE2Radar.Overlay/Program.cs` — attach (`ProcessHandle.AttachToPoE`) →
+**Entry point:** `src/POE2Overlay.App/Program.cs` — attach (`ProcessHandle.AttachToPoE`) →
 `Bootstrap.ResolveGameStateSlot` (AOB scan for the GameState pointer, validated by a working chain)
 → `RadarApp.Run`.
 
@@ -76,7 +79,7 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
 - `Pathfinding/MapProjection.cs` + `GridConstants.cs` — isometric grid→screen projection and the
   grid↔world scale (250/23 ≈ 10.87).
 
-**Overlay** (`src/POE2Radar.Overlay/`):
+**Overlay** (`src/POE2Overlay.App/`):
 - `RadarApp.cs` — **two threads** (the render thread is never blocked by the heavy walk):
   - *Render loop* (`Tick`, ~`FpsCap` Hz): fast per-frame reads on its OWN reader stack (`_liveRender`) —
     live player/vitals/camera/map + HP-bar live pos — then draws from the lock-free
@@ -137,7 +140,7 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   **`settings.js` lists every setting** (page, section, name, help, limits): rows, search and key binding come from it. A
   feature registered in `FeatureToggles.cs` but not listed there shows up by itself under "New"; a new number needs a
   row in `settings.js` plus the usual `/api/settings` support. All UI text is in English, in the panel and over the game (numbers too: `Program.cs` sets the invariant culture). Set
-  `POE2RADAR_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
+  `POE2OVERLAY_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
 - Fixed mechanics (`rememberFinds`): `Core/Game/SeenMemory.cs` says what they are (Breach, the breach you defend, Abyss, Ritual, supply chest) and remembers them out of range (pure logic);
   `Poe2Live.ReadMechanic` reads the "finished" signal of each and `Poe2Live.SleepingFinds` the entity map the game has not switched on yet. Finished = `EntityDot.Done`, drawn in gray.
 - Currency Exchange with a controller (✓ live 2026-12-24, Research `--exchange-watch`): another window, without the two order vectors. `Poe2CurrencyExchange.ReadTables` reads the text of its
@@ -155,7 +158,7 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   `ScoutCode.cs` reads the import code and the site's links (outside input: only known keys go through), `ScoutDesk.cs` ties it to the site, the disk and the alerts (`/tools-api/scout/…`), `ToolWindows.Scout.cs` is the box over the game,
   `ScoutSound.cs` the sound. Its JSON names are Portuguese because the screens and the saved list are PoE2 Round Radar's. Two rules: it only asks with room to spare (`TradeSite.Slack`), and a 429 stops it for 10 minutes at least.
 - Updates (`autoUpdate`): `Updater.cs` checks, downloads, verifies and swaps the exe; `Program.cs` does it before anything starts and `StartNewVersion` opens the new one (`--updated --after <pid>`);
-  `RadarApp.WatchForUpdatesAsync` tells about a version that comes out later and `POST /api/update` is the button. It needs a release with `POE2Radar-vX.Y.Z-win-x64.zip` holding `POE2Radar.Overlay.exe`, whose
+  `RadarApp.WatchForUpdatesAsync` tells about a version that comes out later and `POST /api/update` is the button. It needs a release with `POE2Overlay-vX.Y.Z-win-x64.zip` holding `POE2Overlay.exe`, whose
   own version is the tag's: **renaming the repository, the zip or the exe leaves every user stuck on the old version.** Only the release workflow passes `-p:ReleaseBuild=true`: without it a build never replaces itself (`Updater.IsRelease`).
 - Built-in keys: `FeatureToggles.BuiltInHotkeys`. Never F12 (Steam screenshot) or F8 (the game's own).
 - Ground prices on hover (`groundItems.onlyOnHover`): `Overlay/GroundHover.cs`.
@@ -173,7 +176,7 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   `/api/diag/{status,note,snapshot,export}` (dashboard Diagnostics tab). Redacts profile path, user/machine
   name, character name, e-mails.
 
-**Research** (`src/POE2Radar.Research/Program.cs`) — **post-patch recovery starts here**:
+**Research** (`src/POE2Overlay.Research/Program.cs`) — **post-patch recovery starts here**:
 `--recover [--deep]` (relaxed AOB + structural GameState validation, then brute-forces
 InGameState→AreaInstance→LocalPlayer and prints the block shift), `--verify-fields` (re-locates the
 fields that DON'T move with that block — AreaInfo, area level/hash, entity maps, terrain, UiRoot,
@@ -296,11 +299,12 @@ Work goes on a branch and reaches `main` through a pull request. `.github/workfl
 **The GitHub release build is triggered ONLY by pushing a `v*` tag** — NOT by pushing to `main`
 (`.github/workflows/release.yml`: `on: push: tags: ["v*"]`). A version bump + commit + push to `main`
 will NOT build or publish anything on its own. To cut a release:
-1. Bump `<Version>` in `src/POE2Radar.Overlay/POE2Radar.Overlay.csproj` and commit.
+1. Bump `<Version>` in `src/POE2Overlay.App/POE2Overlay.App.csproj` and commit.
 2. Push the branch, then create a **lightweight** tag matching the version and push it:
    `git tag v0.15.3 && git push origin v0.15.3` (lightweight = points straight at the commit, the
    existing convention; the workflow re-derives the baked-in `Version` from the tag name).
-The workflow publishes a self-contained single-file win-x64 exe, zips it, and creates/updates the
+The workflow stops unless the tag, `<Version>` and a `## X.Y.Z (date)` section of `CHANGELOG.md` match; that section becomes the release notes.
+It runs `publish.ps1 -Release`: a self-contained single-file win-x64 exe, zipped, and creates/updates the
 GitHub Release. **Don't push a release tag unless asked** — tagging is what ships a build to users.
 
 ## Dependencies

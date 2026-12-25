@@ -3,10 +3,10 @@
 # output on the next rebuild). Ctrl+C stops it cleanly.
 param([int]$Port = 7778)
 $ErrorActionPreference = 'Stop'
-Get-Process -Name POE2Radar.Research -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process -Name POE2Overlay.Research -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
-$proj = Join-Path $PSScriptRoot 'src/POE2Radar.Research/POE2Radar.Research.csproj'
+$proj = Join-Path $PSScriptRoot 'src/POE2Overlay.Research/POE2Overlay.Research.csproj'
 dotnet build $proj -c Debug --nologo -v q
 if ($LASTEXITCODE -ne 0) { Write-Error 'build failed'; exit 1 }
-$exe = Join-Path $PSScriptRoot 'src/POE2Radar.Research/bin/Debug/net10.0-windows/POE2Radar.Research.exe'
+$exe = Join-Path $PSScriptRoot 'src/POE2Overlay.Research/bin/Debug/net10.0-windows/POE2Overlay.Research.exe'
 & $exe --devtree --port $Port

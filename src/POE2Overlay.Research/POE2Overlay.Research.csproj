@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ApplicationManifest>..\POE2Overlay.App\app.manifest</ApplicationManifest>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\POE2Overlay.Core\POE2Overlay.Core.csproj" />
+    <!-- trade-gem probe: reuse the overlay's trade lookup verbatim (standalone class, no overlay deps). -->
+    <Compile Include="..\POE2Overlay.App\Pricing\TradeGemPricer.cs" Link="Linked\TradeGemPricer.cs" />
+  </ItemGroup>
+
+</Project>
