@@ -28,7 +28,21 @@ public sealed partial class RadarApp
         return layout;
     }
 
-    private bool KnownBuild => Poe2.CheckedBuilds.Contains(_gameBuild);
+    /// <summary>A version of the game this overlay was checked with. What looks wrong in one is a moment the checks don't know, not a patch: it is only logged.</summary>
+    internal static bool IsKnown(string build) => Pretend.Length == 0 && Poe2.CheckedBuilds.Contains(build);
+    private bool KnownBuild => IsKnown(_gameBuild);
+    private readonly HashSet<Reading> _odd = [];
+
+    /// <summary>World loop: one check of a reading.</summary>
+    private void Saw(Reading reading, bool? good, string detail = "")
+    {
+        if (good == false && KnownBuild)
+        {
+            if (_watch[reading] != ReadingState.Good && _odd.Add(reading)) Console.WriteLine($"[patch] {reading} looks odd ({detail}), in a version that was checked: ignored.");
+            return;
+        }
+        _watch.Observe(reading, good, Environment.TickCount64, detail);
+    }
 
     /// <summary>Whether what needs this reading has to stay off. Setting <c>hideWrongReadings</c> is the way out if a check is ever mistaken.</summary>
     private bool Off(Reading reading) => _settings.HideWrongReadings && _watch.Wrong(reading);
@@ -68,9 +82,9 @@ public sealed partial class RadarApp
         var now = Environment.TickCount64;
         if (now < _checkAt) return;
         _checkAt = now + 1000;
-        _watch.Observe(Reading.Character, true, now);
-        foreach (var s in _live.Check(inGameState, areaInstance, localPlayer, _entities)) _watch.Observe(s.Reading, PretendWrong.Contains(s.Reading) ? false : s.Good, now, s.Detail);
-        _watch.Observe(Reading.Map, _liveRender.MapFound, now);
+        Saw(Reading.Character, true);
+        foreach (var s in _live.Check(inGameState, areaInstance, localPlayer, _entities)) Saw(s.Reading, PretendWrong.Contains(s.Reading) ? false : s.Good, s.Detail);
+        Saw(Reading.Map, _liveRender.MapFound);
         if (_live.MonsterReads is { FlagBroken: true } or { HealthBroken: true })
             _watch.Refute(Reading.Monsters, now, $"health {(_live.MonsterReads.HealthBroken ? "wrong" : "ok")}, targetable flag {(_live.MonsterReads.FlagBroken ? "wrong" : "ok")}");
         _live.ReactionWrong = Off(Reading.Side);

@@ -181,6 +181,7 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   `GameFinder` = the way to the character, `Poe2Live.Health.cs` = one check per `Reading` and the searches, `PatchWatch` = when a reading counts as wrong (pure logic: right once = right for the session, because offsets
   can't change while the game runs). `RadarApp.Patch.cs` turns off what is wrong (`Off(Reading.X)`, setting `hideWrongReadings`) and tells the player; the words are in `Diagnostics/PatchNotes.cs`. A search may only
   accept a certain answer: none or two = leave it. **A new kind of reading gets a `Reading`, a check that a wrong value can't pass by chance, and its words.** Nothing found is remembered between starts.
+  A version in `Poe2.CheckedBuilds` is never searched, hidden or called updated (`GameFinder.Known`, `RadarApp.Saw`): there, what looks wrong is a game still opening or loading. Add the new version after each patch.
   Try it without a patch: `POE2OVERLAY_PRETEND_PATCH=Terrain,Camera,AreaLevel` (names of `Field` = looked for 0x18 off, of `Reading` = can't be read). Tests: `PatchTests`, with a made-up game in memory.
   The game closing ends `RadarApp` (`GameClosed`) and `Program.cs` starts the program again (`--minimized` when its window was hidden).
 - **A problem the player reports: look in `publish/reports/` first** (next to the exe; the last folder is the newest, 20 are kept). F4 in the game (`reportHotkey`) or the panel's Diagnostics page saves one:

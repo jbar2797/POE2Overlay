@@ -116,6 +116,18 @@ public sealed class PatchTests
             Set(Area + areaInfo + shift, Row(code, "Digsite")); Set(Area + areaInfo + shift + 0x10, Row("HideoutShoreline", "Shoreline Hideout"));
         }
 
+        /// <summary>Something with the shape of the game's states, "in game" and without a character.</summary>
+        public nint LookAlike()
+        {
+            var root = New(0x200); var active = New(0x20); Set(root + Poe2.GameState.CurrentStatePtr, active);
+            for (var i = 0; i < Poe2.GameState.StateSlotCount; i++)
+            {
+                var s = New(0x1000); Set(s, Program + 0x100); Set(root + Poe2.GameState.States + i * Poe2.GameState.StateSlotStride, s);
+                if (i == GameFinder.InGameIndex) Set(active, s);
+            }
+            return root;
+        }
+
         private nint Row(string code, string name) { var row = New(0x20); Set(row, Text(code)); Set(row + 8, Text(name)); return row; }
         private nint Text(string s) { var at = New(s.Length * 2 + 2); Write(at, Encoding.Unicode.GetBytes(s)); return at; }
 
@@ -157,8 +169,8 @@ public sealed class PatchTests
         public byte[] Bytes(nint at, int size) { var b = new byte[size]; for (var i = 0; i < size; i++) if (_pages.TryGetValue((at + i) >> 12, out var p)) b[i] = p[(int)((at + i) & 0xFFF)]; return b; }
     }
 
-    private static GameFinder Finder(FakeGame game, GameLayout layout, bool knownCode = true)
-        => new(game.Reader, layout, Program, ProgramEnd, () => knownCode ? [FakeGame.Slot, Program + 0x9000] : [], () => [(Program + 0x7000, game.Bytes(Program + 0x7000, 0x3000))]);
+    private static GameFinder Finder(FakeGame game, GameLayout layout, bool knownCode = true, bool known = false)
+        => new(game.Reader, layout, Program, ProgramEnd, () => knownCode ? [FakeGame.Slot, Program + 0x9000] : [], () => [(Program + 0x7000, game.Bytes(Program + 0x7000, 0x3000))]) { Known = known };
 
     [Fact]
     public void Nothing_moves_when_nothing_changed()
@@ -193,6 +205,25 @@ public sealed class PatchTests
     {
         var finder = Finder(new FakeGame(), new GameLayout(), knownCode: false);
         Assert.Equal(GameStage.InArea, finder.Look()); Assert.Equal(FakeGame.Slot, finder.Slot);
+    }
+
+    /// <summary>2026-12-25: the overlay was waiting when the game was opened, looked at it a second later, and took something else for its state for good.</summary>
+    [Theory] [InlineData(true)] [InlineData(false)]
+    public void Game_that_is_still_opening_is_not_taken_for_a_patch(bool known)
+    {
+        var game = new FakeGame(); var real = game.Root; var alike = game.LookAlike();
+        game.Set(FakeGame.Slot, (nint)0); game.Set(FakeGame.Slot + 0x100, alike);
+        var layout = new GameLayout(); var finder = Finder(game, layout, known: known);
+        for (var i = 0; i < 5; i++) Assert.Equal(GameStage.NoStart, finder.Look());
+        game.Set(FakeGame.Slot, real);
+        Assert.Equal(GameStage.InArea, finder.Look()); Assert.Equal(FakeGame.Slot, finder.Slot); Assert.Empty(layout.Moved);
+    }
+
+    [Fact]
+    public void Checked_version_is_never_lost_nor_searched()
+    {
+        var layout = new GameLayout();      // an area that is loading: the game is in it and the character isn't
+        Assert.Equal(GameStage.NotInArea, Finder(new FakeGame(0x10), layout, known: true).Look()); Assert.Empty(layout.Moved);
     }
 
     [Fact]
