@@ -8,3 +8,6 @@ updates:
     directories: ["/src/*", "/tests/*"]
     schedule:
       interval: monthly
+    groups:
+      vortice:                # the three packages only work together at the same version
+        patterns: ["Vortice.*"]

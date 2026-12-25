@@ -8,7 +8,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- App version — bump per release and tag the repo to match (vX.Y.Z). UpdateChecker compares this
          to the latest GitHub release/tag so the user is told when they're out of date. -->
-    <Version>0.29.0</Version>
+    <Version>0.30.0</Version>
     <!-- The exe is POE2Overlay.exe. Title and product are what Windows shows (Task Manager, file properties). -->
     <AssemblyName>POE2Overlay</AssemblyName>
     <AssemblyTitle>POE2Overlay</AssemblyTitle>
@@ -29,7 +29,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Vortice.Direct2D1" Version="3.*" />
+    <!-- Drawing (Direct2D) and showing it straight from the graphics card (Overlay/OverlaySurface.cs). The three go together: same version. -->
+    <PackageReference Include="Vortice.Direct2D1" Version="3.9.0" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
+    <PackageReference Include="Vortice.DirectComposition" Version="3.9.0" />
     <!-- Control-panel window (Overlay/PanelWindow.cs). Core only: no WinForms/WPF, the runtime ships with Windows 11. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <!-- WIC bindings (Vortice.WIC namespace) ship inside Vortice.Direct2D1 — no separate package. -->

@@ -41,6 +41,8 @@ public static class FeatureToggles
 
         new("autoUpdate", "Update when it opens", "Overlay", s => s.AutoUpdate, (s, v) => s.AutoUpdate = v, "Installs a newer version from GitHub when the program opens"),
 
+        new("gpuDrawing", "Draw with the graphics card", "Overlay", s => s.GpuDrawing, (s, v) => s.GpuDrawing = v, "Off, the overlay is drawn the older, slower way. After changing it, open the radar again"),
+
         // ── Radar ──
         new("showTerrain", "Terrain", "Radar", s => s.ShowTerrain, (s, v) => s.ShowTerrain = v, "Walkable-terrain bitmap"),
         new("showPlayerBlip", "Player blip", "Radar", s => s.ShowPlayerBlip, (s, v) => s.ShowPlayerBlip = v, "Dot marking your own position"),
@@ -178,6 +180,7 @@ public static class FeatureToggles
         };
         var unit = s.HoverPrice?.UnitHotkey ?? 0;
         if (unit > 0) list.Add((unit, $"{VkName(unit)} · price unit"));
+        if (s.ReportHotkey > 0) list.Add((s.ReportHotkey, $"{VkName(s.ReportHotkey)} · problem report"));
         if (s.PriceCheck is { Enabled: true, Hotkey: > 0 } pc) list.Add((pc.Hotkey, $"{VkName(pc.Hotkey)} · price check"));
         if (s.RegexMenu is { Enabled: true, Hotkey: > 0 } rx) list.Add((rx.Hotkey, $"{VkName(rx.Hotkey)} · regex menu"));
         return list.OrderBy(k => k.Item1).ToList();

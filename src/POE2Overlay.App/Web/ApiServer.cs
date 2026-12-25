@@ -41,9 +41,8 @@ namespace POE2Overlay.App.Web;
 ///   POST /api/landmark-patterns   — add/update/remove a landmark pattern; loopback-Host-gated
 ///   GET  /api/diag/status         — current session log path (redacted) + size
 ///   POST /api/diag/note           — {text}: append a "=== NOTE: …" marker to the session log; loopback-gated
-///   POST /api/diag/snapshot       — write a redacted JSON snapshot (/state + /api/atlas + settings + health)
-///                                   under logs\snapshots\; loopback-gated
-///   GET  /api/diag/export         — zip of logs + snapshots + radar_settings/display_rules + system-info
+///   POST /api/diag/report         — {text}: write a problem report (Diagnostics/BugReport.cs) under reports\; loopback-gated
+///   GET  /api/diag/export         — zip of logs + reports + radar_settings/display_rules + system-info
 ///                                   (all redacted) as a download; also saved under exports\; loopback-gated
 /// </summary>
 public sealed class ApiServer : IDisposable
@@ -79,15 +78,15 @@ public sealed class ApiServer : IDisposable
     // Version/update info provider ({current, latest, updateAvailable, url}) for the dashboard banner.
     private readonly Func<object>? _version;
     private readonly Func<string?>? _startUpdate;     // POST /api/update; the answer is why it can't, null = started
-    // Diagnostics: cheap attach/offset health ({gameStateResolved, areaCode, atlasOpen, …}) for /api/diag/snapshot.
-    private readonly Func<object>? _diagHealth;
     private volatile bool _running;
+
+    /// <summary>Writes a problem report with the player's note and gives its folder.</summary>
+    public Func<string, Task<string>>? Report { get; set; }
 
     /// <summary>Price check and regex (/tools-api/): set once the radar has them.</summary>
     public Tools.ToolsHub? Tools { get; set; }
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-    private static readonly JsonSerializerOptions JsonIndented = new(Json) { WriteIndented = true };
 
     public ApiServer(
         Func<RadarState> state,
@@ -105,7 +104,6 @@ public sealed class ApiServer : IDisposable
         Action<IReadOnlyList<long>>? atlasSelect = null,
         Action<IReadOnlyList<(string tag, string color, bool track, bool nav, bool arrow)>>? atlasHighlight = null,
         Func<object>? versionProvider = null,
-        Func<object>? diagHealthProvider = null,
         int port = 7777,
         Func<object>? atlasHideoutsProvider = null,
         Func<object>? hideoutRewardsProvider = null,
@@ -119,7 +117,6 @@ public sealed class ApiServer : IDisposable
         _atlasHighlight = atlasHighlight;
         _version = versionProvider;
         _startUpdate = startUpdate;
-        _diagHealth = diagHealthProvider;
         _settings = settings;
         _navGet = navGet;
         _navToggle = navToggle;
@@ -199,23 +196,15 @@ public sealed class ApiServer : IDisposable
                 break;
             }
 
-            case "/api/diag/snapshot":
+            case "/api/diag/report" or "/api/diag/snapshot":     // the second name is what the old panel asks for
             {
                 if (ctx.Request.HttpMethod != "POST") { Write(ctx, 405, JsonSerializer.Serialize(new { error = "method not allowed" }, Json)); break; }
                 if (!IsLoopbackHost(ctx.Request)) { Write(ctx, 403, JsonSerializer.Serialize(new { error = "forbidden host" }, Json)); break; }
-                // Read-side only: reuses the /state + /api/atlas + /api/settings builders, plus RadarApp's
-                // cheap health summary. Each part is isolated so one failing reader can't sink the snapshot.
-                var snap = new Dictionary<string, object?>
-                {
-                    ["takenAt"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff zzz"),
-                    ["version"] = _version?.Invoke(),
-                    ["health"] = SafePart(() => _diagHealth?.Invoke()),
-                    ["state"] = SafePart(() => StatePayload(s)),
-                    ["atlas"] = SafePart(() => _atlas?.Invoke()),
-                    ["settings"] = SafePart(() => ReadSettings()),
-                };
-                var snapPath = Diagnostics.RadarLog.WriteSnapshot(JsonSerializer.Serialize(snap, JsonIndented));
-                Write(ctx, 200, JsonSerializer.Serialize(new { ok = true, file = Diagnostics.RadarLog.Redact(snapPath), status = DiagStatus() }, Json));
+                var note = "";
+                try { using var doc = JsonDocument.Parse(ReadBody(ctx)); if (doc.RootElement.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String) note = t.GetString() ?? ""; }
+                catch (JsonException) { }
+                if (Report?.Invoke(note.Trim()) is not { } job || !job.Wait(TimeSpan.FromSeconds(20))) { Write(ctx, 503, JsonSerializer.Serialize(new { error = "the report was not written in time" }, Json)); break; }
+                Write(ctx, 200, JsonSerializer.Serialize(new { ok = true, file = Diagnostics.RadarLog.Redact(job.Result), status = DiagStatus() }, Json));
                 break;
             }
 
@@ -594,7 +583,7 @@ public sealed class ApiServer : IDisposable
     /// cross-origin site can't reach them. The API port is read-only here (changing it needs a
     /// restart). This object also doubles as the GET payload.
     /// </summary>
-    private object ReadSettings() => new
+    internal object ReadSettings() => new
     {
         hideJunk = _settings.HideJunk,
         showPath = _settings.ShowPath,
@@ -619,7 +608,7 @@ public sealed class ApiServer : IDisposable
         alwaysMarkRareUnique = _settings.AlwaysMarkRareUnique,
         rememberRareUnique = _settings.RememberRareUnique,
         rememberFinds = _settings.RememberFinds,
-        fpsCap = _settings.FpsCap,
+        fpsCap = _settings.FpsCap, reportHotkey = _settings.ReportHotkey,
         hpBarNormal = _settings.HpBarNormal,
         hpBarMagic = _settings.HpBarMagic,
         hpBarRare = _settings.HpBarRare,
@@ -756,6 +745,7 @@ public sealed class ApiServer : IDisposable
                 case "alwaysMarkRareUnique" when TryBool(p.Value, out var b): _settings.AlwaysMarkRareUnique = b; applied.Add(p.Name); break;
                 case "rememberRareUnique" when TryBool(p.Value, out var b): _settings.RememberRareUnique = b; applied.Add(p.Name); break;
                 case "rememberFinds" when TryBool(p.Value, out var b): _settings.RememberFinds = b; applied.Add(p.Name); break;
+                case "reportHotkey" when TryInt(p.Value, out var rk): _settings.ReportHotkey = rk is < 0 or > 0xFE ? 0x73 : rk; applied.Add(p.Name); break;
                 case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = n <= 0 ? 0 : Math.Clamp(n, 15, 360); applied.Add(p.Name); break;
                 case "hpBarNormal" when TryBool(p.Value, out var b): _settings.HpBarNormal = b; applied.Add(p.Name); break;
                 case "hpBarMagic" when TryBool(p.Value, out var b): _settings.HpBarMagic = b; applied.Add(p.Name); break;
@@ -1298,8 +1288,8 @@ public sealed class ApiServer : IDisposable
     }
 
 
-    /// <summary>The /state payload (shared with /api/diag/snapshot so the snapshot is exactly what /state serves).</summary>
-    private static object StatePayload(RadarState s)
+    /// <summary>The /state payload (also part of the problem reports).</summary>
+    internal static object StatePayload(RadarState s)
     {
         var counts = s.Entities.GroupBy(e => e.Category)
             .ToDictionary(g => g.Key.ToString(), g => g.Count());
@@ -1357,14 +1347,8 @@ public sealed class ApiServer : IDisposable
         logBytes = Diagnostics.RadarLog.SessionBytes,
         logCapBytes = Diagnostics.RadarLog.MaxSessionBytes,
         capped = Diagnostics.RadarLog.Capped,
-        exportDir = Diagnostics.RadarLog.Redact(Diagnostics.RadarLog.ExportDir),
+        exportDir = Diagnostics.RadarLog.Redact(Diagnostics.RadarLog.ExportDir), reportDir = Diagnostics.RadarLog.Redact(Diagnostics.BugReport.Dir),
     };
-
-    private static object? SafePart(Func<object?> f)
-    {
-        try { return f(); }
-        catch (Exception ex) { return new { error = ex.Message }; }
-    }
 
     private static bool IsLoopbackHost(HttpListenerRequest req)
     {

@@ -40,6 +40,7 @@ These are suggestions based on estimates, not guarantees.
 | --- | --- |
 | F2 | Price check |
 | F3 | Control panel |
+| F4 | Save a problem report |
 | F5 / F7 | Route to the nearest place / clear routes |
 | F6 | Regex menu |
 | F9 | Close the app |
@@ -61,9 +62,10 @@ POE2Overlay updates when you open it. If a new version comes out while you play,
 
 ## Report a problem
 
-1. Open the control panel (**F3**) and go to **Diagnostics**.
-2. When it goes wrong, press **Snapshot**.
-3. Press **Export logs (.zip)**.
-4. [Open an issue](https://github.com/jbar2797/POE2Overlay/issues/new/choose), say what happened and attach the zip.
+1. When something looks wrong in the game, press **F4**. It saves what the overlay knew at that moment.
+2. Open the control panel (**F3**), go to **Diagnostics** and press **Download reports**.
+3. [Open an issue](https://github.com/jbar2797/POE2Overlay/issues/new/choose), say what happened and attach the zip.
+
+Each report also has a picture of your screen. It stays on your PC, in the `reports` folder next to the program: look at it first, and attach it yourself if it helps.
 
 Your Windows user name, computer name, character name and e-mail addresses are removed from the zip. Issues are public, so look through it before you attach it.

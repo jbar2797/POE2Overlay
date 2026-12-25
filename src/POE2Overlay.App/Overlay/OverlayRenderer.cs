@@ -54,12 +54,15 @@ public sealed class OverlayRenderer : IDisposable
     private ID2D1SolidColorBrush? _bPath;  // recolored per route via SetColor
     private ID2D1SolidColorBrush? _bStyle; // scratch brush for config-driven icons / HP bars (recolored per draw)
     private bool _ready;
+    private int _madeFor;                  // the window's surface everything here was made from
 
     public OverlayRenderer(OverlayWindow window) { _window = window; }
 
     private void EnsureResources()
     {
-        if (_ready) return;
+        if (_ready && _madeFor == _window.Generation) return;
+        if (_ready) Release();
+        _madeFor = _window.Generation;
         var rt = _window.RenderTarget;
         _pen = new OverlayPen(rt, _window.DWriteFactory);
         _gameIcons = new GameIconCache(GameIcons.Map);
@@ -71,11 +74,24 @@ public sealed class OverlayRenderer : IDisposable
         _ready = true;
     }
 
-    public void Render(RenderContext ctx)
+    /// <summary>What the map did with one thing, and why. <paramref name="X"/> and <paramref name="Y"/> are window pixels, 0 when it was not drawn.</summary>
+    public readonly record struct MapTrace(string Kind, uint Id, string Path, string What, string? Rule, string? Icon, float X, float Y);
+
+    private List<MapTrace>? _trace;
+
+    /// <summary>Goes through a frame with the large map open without showing it, and tells what the map does with each thing. For the problem reports.</summary>
+    public IReadOnlyList<MapTrace> Explain(RenderContext ctx)
+    {
+        _trace = [];
+        try { Render(ctx with { Active = true, OverlayHidden = false, AtlasOpen = false, Temple = null, Screen = GameScreen.None, Map = ctx.Map with { IsVisible = true } }, show: false); return _trace; }
+        finally { _trace = null; }
+    }
+
+    public void Render(RenderContext ctx, bool show = true)
     {
         if (!_window.IsValid) return;
         EnsureResources();
-        var rt = _window.RenderTarget;
+        var rt = _window.RenderTarget; bool lost;
         rt.BeginDraw();
         rt.Clear(new Color4(0f, 0f, 0f, 0f));
         rt.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Grayscale;
@@ -140,8 +156,8 @@ public sealed class OverlayRenderer : IDisposable
             }
             if (ctx.Active && ctx.Toast is { Length: > 0 } toast) DrawToast(rt, ctx, toast);
         }
-        finally { rt.EndDraw(); }
-        _window.Present();
+        finally { lost = rt.EndDraw().Failure; }
+        if (lost) _window.DropSurface(); else if (show) _window.Present();
     }
 
     /// <summary>The F10 atlas route: the shortest path (through the node connection graph) from the player's
@@ -910,14 +926,14 @@ public sealed class OverlayRenderer : IDisposable
             Ring(rt, p, ring, col, r.Missed ? 2.6f : r.Decision == ExpeditionDecision.Ignore ? 1.2f : 2f);
 
             var nLines = details ? r.Details.Count : 0;
-            float row = pen.U(20), line = pen.U(17), pad = pen.U(8);
-            var w = pen.Width(r.Tag, Face.Strong);
-            for (var i = 0; i < nLines; i++) w = MathF.Max(w, pen.Width(r.Details[i], Face.Small));
-            float x = MathF.Round(p.X + ring + pen.U(6)), y = MathF.Round(p.Y - row * 0.5f - pen.U(2));
-            pen.Plate(new Vortice.RawRectF(x, y, x + MathF.Round(w) + pad * 2f, y + row + pen.U(4) + (nLines > 0 ? nLines * line + pen.U(4) : 0f)));
-            pen.Text(r.Tag, Face.Strong, x + pad, y + pen.U(2), row, col);
+            float row = pen.U(14), line = pen.U(13), pad = pen.U(5), edge = pen.U(1);
+            var w = pen.Width(r.Tag, Face.TinyStrong);
+            for (var i = 0; i < nLines; i++) w = MathF.Max(w, pen.Width(r.Details[i], Face.Tiny));
+            float x = MathF.Round(p.X + ring + pen.U(4)), y = MathF.Round(p.Y - row * 0.5f - edge);
+            pen.Plate(new Vortice.RawRectF(x, y, x + MathF.Round(w) + pad * 2f, y + row + edge * 2f + (nLines > 0 ? nLines * line + pen.U(2) : 0f)), pen.U(4));
+            pen.Text(r.Tag, Face.TinyStrong, x + pad, y + edge, row, col);
             for (var i = 0; i < nLines; i++)
-                pen.Text(r.Details[i], Face.Small, x + pad, y + pen.U(4) + row + i * line, line,
+                pen.Text(r.Details[i], Face.Tiny, x + pad, y + edge * 2f + row + i * line, line,
                     r.Details[i].Contains("!dup", StringComparison.Ordinal) ? ColExpDup : Skin.Ivory2);
         }
         DrawExpeditionSteps(rt, ctx, ep, P, full);      // last: a remnant's tag must not cover where to place
@@ -1484,22 +1500,28 @@ public sealed class OverlayRenderer : IDisposable
             foreach (var e in remembered)
             {
                 var monster = e.Category == Poe2Live.EntityCategory.Monster;
-                if (monster && !ctx.ShowMonsters) continue;
-                if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata) || pits.Contains(e.Id)) continue;
+                void Say(string what, Web.DisplayRule? by = null, string? art = null, NumVec2 at = default) => _trace?.Add(new("remembered", e.Id, e.Metadata, what, by?.Name, art, at.X, at.Y));
+                if (monster && !ctx.ShowMonsters) { Say("no: enemies are off"); continue; }
+                if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata)) { Say("no: junk"); continue; }
+                if (pits.Contains(e.Id)) { Say("no: a coffer stands on this pit"); continue; }
                 var rule = ctx.Resolve?.Invoke(e);
-                if (rule is { Hide: true }) continue;
+                if (rule is { Hide: true }) { Say("no: the rule hides it", rule); continue; }
                 if (monster && !SeenMemory.IsMonster(e))     // an enemy the game has not switched on yet: the same dot, a little fainter
                 {
-                    if (rule != null) DrawMark(rt, ctx, null, rule.Shape, ParseColor(rule.Color, rule.Opacity * 0.7f), rule.Size, Project(new NumVec2(e.Grid.X, e.Grid.Y), player, center, scale));
+                    if (rule is null) { Say("no: no rule"); continue; }
+                    var dot = Project(new NumVec2(e.Grid.X, e.Grid.Y), player, center, scale);
+                    DrawMark(rt, ctx, null, rule.Shape, ParseColor(rule.Color, rule.Opacity * 0.7f), rule.Size, dot);
+                    Say("yes: faint dot, still asleep", rule, null, dot);
                     continue;
                 }
-                if (rule is null && !(monster && ctx.MarkRareUnique)) continue;
+                if (rule is null && !(monster && ctx.MarkRareUnique)) { Say("no: no rule"); continue; }
                 var isUnique = monster && e.Rarity == Poe2Live.Rarity.Unique;
                 var st = isUnique ? ctx.Styles.MonsterUnique : ctx.Styles.MonsterRare;
                 var size = rule?.Size ?? st.Size;
                 var p = Project(new NumVec2(e.Grid.X, e.Grid.Y), player, center, scale);
                 var icon = ctx.GameIcons ? GameIcons.For(e, rule?.Icon) : null;
                 float r;
+                Say(e.Done ? "yes: gray, finished" : "yes: last known place", rule, icon, p);
                 if (icon != null) r = DrawMark(rt, ctx, icon, "", Skin.Ivory.Fade(monster ? 0.5f : 0.75f), size, p, e.Done);   // the chest art is dark: at half strength it is lost on dark ground
                 else
                 {
@@ -1524,17 +1546,19 @@ public sealed class OverlayRenderer : IDisposable
         var planChests = ctx.GameIcons && ctx.ExpeditionPlan is { ShowChests: true, Phase: not ExpeditionPhase.Detonated };
         foreach (var e in ctx.Entities)
         {
+            void Say(string what, Web.DisplayRule? by = null, string? art = null, NumVec2 at = default) => _trace?.Add(new("live", e.Id, e.Metadata, what, by?.Name, art, at.X, at.Y));
             // The planner layer draws these chests itself (size and fade say whether the plan covers them).
-            if (planChests && e.IconId.StartsWith("RewardChest", StringComparison.Ordinal)) continue;
-            if (e.Category == Poe2Live.EntityCategory.Monster && (!e.IsAlive || !ctx.ShowMonsters)) continue;
-            if (e.Category != Poe2Live.EntityCategory.Monster && SeenMemory.IsRitualExtra(e.Metadata)) continue;   // the altar is drawn once
-            if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata) || pits.Contains(e.Id)) continue;
+            if (planChests && e.IconId.StartsWith("RewardChest", StringComparison.Ordinal)) { Say("by the expedition plan"); continue; }
+            if (e.Category == Poe2Live.EntityCategory.Monster && (!e.IsAlive || !ctx.ShowMonsters)) { Say(e.IsAlive ? "no: enemies are off" : "no: dead, or an effect without health"); continue; }
+            if (e.Category != Poe2Live.EntityCategory.Monster && SeenMemory.IsRitualExtra(e.Metadata)) { Say("no: part of the ritual altar"); continue; }   // the altar is drawn once
+            if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata)) { Say("no: junk"); continue; }
+            if (pits.Contains(e.Id)) { Say("no: a coffer stands on this pit"); continue; }
 
             var rule = ctx.Resolve?.Invoke(e);
-            if (rule is { Hide: true }) continue;
+            if (rule is { Hide: true }) { Say("no: the rule hides it", rule); continue; }
             // AlwaysMarkRareUnique: alive hostile rares/uniques stay marked even when no enabled rule draws them.
             var rareMark = ctx.MarkRareUnique && Web.DisplayRules.IsRareOrUniqueMonster(e);
-            if (rule is null && !rareMark) continue;
+            if (rule is null && !rareMark) { Say("no: no rule"); continue; }
 
             var p = Project(new NumVec2(e.Grid.X, e.Grid.Y), player, center, scale);
             var isUnique = e.Rarity == Poe2Live.Rarity.Unique;
@@ -1542,6 +1566,7 @@ public sealed class OverlayRenderer : IDisposable
             var icon = ctx.GameIcons ? GameIcons.For(e, rule?.Icon) : null;
             // A rare or boss that can't be hit right now (a phase, still in its essence) is faded until it can.
             var fade = !e.Targetable && Web.DisplayRules.IsRareOrUniqueMonster(e) ? 0.4f : 1f;
+            Say(e.Done ? "yes: gray, finished" : fade < 1f ? "yes: faded, can't be hit" : "yes", rule, icon, p);
             // No rule: the Monster·Rare / Monster·Unique icon style (its Enabled flag ignored — "always").
             var r = rule is null
                 ? DrawMark(rt, ctx, icon, stMob.Shape, ParseColor(stMob.Color, Math.Max(stMob.Opacity, 0.85f) * fade), stMob.Size, p)
@@ -1570,14 +1595,16 @@ public sealed class OverlayRenderer : IDisposable
             foreach (var lm in ctx.Landmarks)
             {
                 var tr = ctx.ResolveTile?.Invoke(lm.Path);
-                if (tr is { Hide: true }) continue;                 // a tile rule hides this landmark
-                if (tr is null && !lmStyle.Enabled) continue;       // no rule + default layer off → skip
+                void Say(string what, string? art = null, NumVec2 at = default) => _trace?.Add(new("landmark", 0, lm.Path, what, tr?.Name, art, at.X, at.Y));
+                if (tr is { Hide: true }) { Say("no: the rule hides it"); continue; }
+                if (tr is null && !lmStyle.Enabled) { Say("no: no rule, and landmarks without one are off"); continue; }
                 var shape = tr?.Shape ?? lmStyle.Shape;
                 var color = tr != null ? ParseColor(tr.Color, tr.Opacity) : defColor;
                 var size  = tr?.Size ?? lmStyle.Size;
                 var p = Project(new NumVec2(lm.Center.X, lm.Center.Y), player, center, scale);
                 var icon = tr?.Icon is { } pick ? (GameIcons.Has(pick) ? pick : null) : GameIcons.ForPath(lm.Path);
                 var r = DrawMark(rt, ctx, icon, shape, color, size, p);
+                Say("yes", icon, p);
                 // Rule label wins; else curated friendly label (if enabled); else the derived name.
                 var label = tr?.Label is { Length: > 0 } rl ? rl
                           : (ctx.UseCuratedLandmarks && lm.CuratedName is { } c ? c : lm.Name);
@@ -1884,13 +1911,16 @@ public sealed class OverlayRenderer : IDisposable
         return new NumVec2(center.X + md.X, center.Y + md.Y);
     }
 
-    public void Dispose()
+    public void Dispose() => Release();
+
+    private void Release()
     {
-        _pen?.Dispose(); _gameIcons?.Dispose(); _templeIcons?.Dispose(); _round?.Dispose(); _pointer?.Dispose();
+        _ready = false;
+        _pen?.Dispose(); _gameIcons?.Dispose(); _templeIcons?.Dispose(); _round?.Dispose(); _pointer?.Dispose(); _pointer = null;
         _bPath?.Dispose(); _bStyle?.Dispose();
         foreach (var geo in _geoCache.Values.Where(g => g is not null).Distinct()) geo!.Dispose();
         _geoCache.Clear();
-        _terrain?.Dispose();
+        _terrain?.Dispose(); _terrain = null;
         _atlasIcons?.Dispose();
     }
 }

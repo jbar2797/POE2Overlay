@@ -68,7 +68,7 @@ public static class Poe2
         public const int AwakeEntities    = 0x750;  // 1.0 Steam (upstream) candidate: first entity-tree sentinel. Pre-1.0 fork: 0x718.
         public const int SleepingEntities = 0x760;  // 1.0 Steam (upstream) candidate: second entity-tree sentinel. Pre-1.0 fork: 0x728.
         public const int TerrainMetadata  = 0x940;  // 1.0 Steam (upstream): inline terrain constructor; grid vectors retain 0xD0..0x118. Pre-1.0 fork: 0x8F8.
-        public const int CurrentAreaLevel = 0x0CC;  // 1.0 Steam (upstream): byte read by the "Generating level" log. Pre-1.0 fork: 0xC4.
+        public const int CurrentAreaLevel = 0x0D0;  // ✓ live 2026-12-24: 80 in a map the game calls "Monster Level: 80". It was 0xCC, which reads 0 now. Pre-1.0 fork: 0xC4.
         public const int InstanceSequence = 0x8E0;  // 1.0 Steam (upstream): incrementing client counter copied by the area constructor
     }
 

@@ -80,7 +80,7 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   grid↔world scale (250/23 ≈ 10.87).
 
 **Overlay** (`src/POE2Overlay.App/`):
-- `RadarApp.cs` — **two threads** (the render thread is never blocked by the heavy walk):
+- `RadarApp.cs` (the two loops and what they share; one `RadarApp.<Feature>.cs` for each feature: Atlas, Expedition, GameWindows, Input, Labels, Monoliths, Navigation, Report, Terrain) — **two threads** (the render thread is never blocked by the heavy walk):
   - *Render loop* (`Tick`, ~`FpsCap` Hz): fast per-frame reads on its OWN reader stack (`_liveRender`) —
     live player/vitals/camera/map + HP-bar live pos — then draws from the lock-free
     published snapshots. Publishes `RadarState` for the API.
@@ -94,8 +94,12 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
     in the spec (`Poe2Live.TryBarComponents`/`TryLiveBarAt`) so the render thread reads them with no shared
     cache. The render thread gates drawing of snapshot data on `snap.AreaHash == liveAreaHash` (zone-load
     guard). `/state` exposes `worldMs`/`renderMs` timers.
-- `Overlay/OverlayWindow.cs` — per-pixel-alpha layered window (`UpdateLayeredWindow`), tracks the
-  game window. `Overlay/OverlayRenderer.cs` — Direct2D: terrain bitmap + entity dots + landmark
+- `Overlay/OverlayWindow.cs` — the transparent window over the game. How a frame gets on the screen is `Overlay/OverlaySurface.cs`: `GpuSurface` (Direct3D 11 + DirectComposition,
+  the frame never leaves the graphics card) or `MemorySurface` (`UpdateLayeredWindow`, copies the whole window every frame). In a map with the game at 92 % of the card: 113 to 148 fps against 45 (✓ live
+  2026-12-24). The second is the fallback: setting `gpuDrawing`, no DirectComposition, or a driver that limits background programs (NVIDIA's "Background Application Max Frame Rate"; `HeldBack`).
+  A swap chain is slower here, don't go back to one. When the card is reset `Generation` changes and the renderer drops all it made (`Release`): **whatever is made from the render target goes there.**
+  `FramePacer.cs` keeps the pace with a precise timer, 30 Hz with nothing on screen. Never wait with a busy loop. The window is drawn only when PoE2 is focused.
+  `Overlay/OverlayRenderer.cs` — Direct2D: terrain bitmap + entity dots + landmark
   markers + world-space HP bars + player blip + HUD. Drawn only when PoE2 is focused. Icon
   shape/color/opacity/size per item, metadata-matched "mechanic" overrides, and HP-bar geometry are
   config-driven via `RadarSettings.Styles` / `.HpBars` (defaults mirror the old hardcoded look) and
@@ -128,6 +132,8 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   cost of each offer, deferred ones, hourglass on), `RitualPlanner.cs` is the rule (pure logic), `RadarApp.UpdateRitualRewards` prices and plans,
   `Overlay/RitualGuide.cs` writes the text. Probes with the window open: Research `--ritual-shop` (what we read), `--ritual-cost N` (finds the cost field again
   from one known cost), `--ritual-watch --out dir` (records every change).
+- `Core/Game/Poe2Live.Terrain.cs` — the ground: `ReadTerrain` (quick, reader's thread) and `BuildTerrain` (60 to 110 ms, on a worker: `RadarApp.UpdateTerrain`). The game rewrites the grid all the time; only a new `Shape` counts as a change.
+- `Core/Game/MonsterParts.cs` — a monster that is several entities on one spot (Strider of the Pit: 5) gets one dot and one bar.
 - `Overlay/TerrainLayer.cs` — the outline and the wash of the ground on the large map, painted on a sheet larger than the window that moves with the player. The outline must fall on the
   game's own (3 to 4 px wide at 1440p, about #9898CC: ours has the same color, so they read as one line), so it needs the height of the ground: `Core/Game/GroundHeight.cs` (tile height + sub-tile data, 8 turns; ✓ live 2026-12-24) and `Core/Pathfinding/MapOutline.cs` (where
   the line goes), both worked out in `Poe2Live.Terrain`. Every marker goes through `OverlayRenderer.Project`, which adds the height. Two outlines on the map after a patch = check with Research `--terrain-heights`.
@@ -171,10 +177,14 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   (`RadarSettings.ToggleHotkeys`, polled in `RadarApp.HandleToggleHotkeys`). **Register every new bool
   setting there** (or add it to `NotFeatures` if it's a one-shot/debug flag); unregistered ones are logged at startup.
   One-shot actions (e.g. `expeditionPlanner.replan`) register with `IsAction: true` — bindable like a toggle, fire `Set(true)`.
+- **A problem the player reports: look in `publish/reports/` first** (next to the exe; the last folder is the newest, 20 are kept). F4 in the game (`reportHotkey`) or the panel's Diagnostics page saves one:
+  `summary.txt` (read this one first: area, speed of every part, and for each thing near the player what the map did with it, by which rule, and what the game says), `report.json` (everything, asleep entities,
+  raw states, components, open windows, settings and rules), `log.txt` and `screen.png`. `RadarApp.Report.cs` fills it from each loop, `OverlayRenderer.Explain` tells why a marker is there or not: **a new reason to
+  skip a marker in `DrawMap` needs its `Say(..)`**. `Diagnostics/BugReport.cs` writes it. The picture can show names and chat, so it never goes into the exported zip.
 - `Diagnostics/RadarLog.cs` — tees Console.Out/Error into `logs\radar-<session>.log` (timestamp + thread
-  tag, redacted, 20 MB cap, last 10 sessions) + crash hooks; notes/snapshots/zip export behind
-  `/api/diag/{status,note,snapshot,export}` (dashboard Diagnostics tab). Redacts profile path, user/machine
-  name, character name, e-mails.
+  tag, redacted, 20 MB cap, last 10 sessions) + crash hooks; notes and the zip export (`/api/diag/{status,note,report,export}`). Redacts profile path, user/machine
+  name, character name, e-mails. An `[area]` line per area tells how fast the last one ran; a `[slow]` line names the parts of a world pass over 60 ms.
+- `Diagnostics/Timings.cs` — time per part, average and worst, for the area and the last half minute. `StepGuard.Run` feeds it: new work in the world loop is timed by being a step.
 
 **Research** (`src/POE2Overlay.Research/Program.cs`) — **post-patch recovery starts here**:
 `--recover [--deep]` (relaxed AOB + structural GameState validation, then brute-forces
@@ -218,7 +228,7 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   2026-09-05 league patch shifted it and killed the scan outright. Match `48 39 2D ?? ?? ?? ?? 0F 85`
   only; that leaves ~3 candidate slots which `Bootstrap` disambiguates by validating the chain.
 - AreaInstance: AreaInfo `+0x98` (→ WorldAreas row: Code `+0x00`, Name `+0x08`, both raw UTF-16
-  pointers), AreaLevel `+0xBC`, AreaHash `+0x114`, AwakeEntities std::map `+0x6F0` / Sleeping `+0x700`,
+  pointers), AreaLevel `+0xD0` (✓ live 2026-12-24), AreaHash `+0x114`, AwakeEntities std::map `+0x6F0` / Sleeping `+0x700`,
   TerrainStruct `+0x8D0` (inline, not a pointer; walkable `+0xD0`, BytesPerRow `+0x130`).
   The entity-map/player/terrain/ServerData block shifted +0x10 in the 2026-09-05 league patch, but the
   **header moved the other way (-0x08)** — do not assume one uniform shift. `+0xA0` still holds a valid
@@ -309,4 +319,4 @@ GitHub Release. **Don't push a release tag unless asked** — tagging is what sh
 
 ## Dependencies
 - `Microsoft.Web.WebView2` (control-panel window; Core assembly only).
-- `Vortice.Direct2D1` (overlay rendering). Targets `net10.0-windows`, x64.
+- `Vortice.Direct2D1` (overlay rendering), `Vortice.Direct3D11` and `Vortice.DirectComposition` (showing it): the same version for the three. Targets `net10.0-windows`, x64.

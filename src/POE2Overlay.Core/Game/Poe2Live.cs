@@ -26,6 +26,8 @@ public sealed partial class Poe2Live
     public MonsterReadCheck MonsterReads { get; } = new();
     private readonly Dictionary<nint, nint> _posAddr = new();      // entity → Positioned component (0 = none)
     private readonly Dictionary<nint, nint> _ompAddr = new();      // entity → ObjectMagicProperties (0 = none)
+    private readonly Dictionary<nint, nint> _stateAddr = new();    // entity → StateMachine component
+    private readonly Dictionary<nint, int> _stateMiss = new(), _iconMiss = new();
     private readonly Dictionary<nint, nint> _chestAddr = new();    // entity → Chest component (0 = none)
     private readonly Dictionary<nint, EntityCategory> _category = new();
     private readonly Dictionary<nint, string> _meta = new();
@@ -126,32 +128,6 @@ public sealed partial class Poe2Live
         public string Key => $"{Path}@{(int)Center.X},{(int)Center.Y}";
     }
 
-    /// <summary>The unpacked walkable grid. <see cref="Signature"/> is a hash of the packed bytes it was read
-    /// from (same function as <see cref="TerrainSignature"/>) so a caller can cheaply detect the grid
-    /// changing after load and re-read it.</summary>
-    public sealed record TerrainData(byte[] Walkable, int Width, int Height)
-    {
-        public ulong Signature { get; init; }
-
-        /// <summary>Height of the ground per cell, in <see cref="GroundHeight.Unit"/>s; null when it can't be read (the map is then drawn flat).</summary>
-        public short[]? Height16 { get; init; }
-
-        /// <summary>The outline of the walkable ground (<see cref="Pathfinding.MapOutline"/>), worked out by whoever read the terrain.</summary>
-        public IReadOnlyList<System.Numerics.Vector2[]> Outline { get; init; } = [];
-
-        /// <summary>How far, in cells along X and along Y, the ground's height moves a point on the map. Smooth between cells.</summary>
-        public float Lift(System.Numerics.Vector2 p)
-        {
-            if (Height16 is not { } high || !(p.X >= 0f && p.Y >= 0f && p.X < Width && p.Y < Height)) return 0f;
-            float x = Math.Clamp(p.X - 0.5f, 0f, Width - 1), y = Math.Clamp(p.Y - 0.5f, 0f, Height - 1);
-            int x0 = (int)x, y0 = (int)y, x1 = Math.Min(x0 + 1, Width - 1), y1 = Math.Min(y0 + 1, Height - 1);
-            float fx = x - x0, fy = y - y0;
-            var top = high[y0 * Width + x0] * (1f - fx) + high[y0 * Width + x1] * fx;
-            var low = high[y1 * Width + x0] * (1f - fx) + high[y1 * Width + x1] * fx;
-            return (top * (1f - fy) + low * fy) * GroundHeight.UnitInCells * 0.5f;
-        }
-    }
-
     /// <summary>Resolve the in-game chain. Returns false during loading / character select.</summary>
     public bool TryResolve(out nint inGameState, out nint areaInstance, out nint localPlayer)
     {
@@ -159,23 +135,25 @@ public sealed partial class Poe2Live
         var gameState = Ptr(_gameStateSlot);
         if (gameState == 0) return false;
 
-        // InGameState = first element of the CurrentStatePtr StdVector; fall back to States[].
-        var candidates = new List<nint>(Poe2.GameState.StateSlotCount + 1);
+        // The state in use = first element of the CurrentStatePtr StdVector. The slots only when that is not the one: they are 12 more reads, on every frame.
         var vecFirst = Ptr(gameState + Poe2.GameState.CurrentStatePtr);
-        if (vecFirst != 0) candidates.Add(Ptr(vecFirst));
+        var current = vecFirst == 0 ? 0 : Ptr(vecFirst);
+        if (TryState(current, out areaInstance, out localPlayer)) { inGameState = current; return true; }
         for (var i = 0; i < Poe2.GameState.StateSlotCount; i++)
-            candidates.Add(Ptr(gameState + Poe2.GameState.States + (nint)(i * Poe2.GameState.StateSlotStride)));
-
-        foreach (var igs in candidates)
         {
-            if (igs == 0) continue;
-            var ai = Ptr(igs + Poe2.InGameState.AreaInstanceData);
-            if (ai == 0) continue;
-            var lp = ResolveLocalPlayer(ai);
-            if (lp == 0) continue;
-            inGameState = igs; areaInstance = ai; localPlayer = lp;
-            return true;
+            var state = Ptr(gameState + Poe2.GameState.States + (nint)(i * Poe2.GameState.StateSlotStride));
+            if (TryState(state, out areaInstance, out localPlayer)) { inGameState = state; return true; }
         }
+        return false;
+    }
+
+    private bool TryState(nint state, out nint areaInstance, out nint localPlayer)
+    {
+        localPlayer = 0;
+        areaInstance = state == 0 ? 0 : Ptr(state + Poe2.InGameState.AreaInstanceData);
+        if (areaInstance != 0) localPlayer = ResolveLocalPlayer(areaInstance);
+        if (localPlayer != 0) return true;
+        areaInstance = 0;
         return false;
     }
 
@@ -412,7 +390,7 @@ public sealed partial class Poe2Live
     {
         if (areaInstance != _entCacheKey)
         {
-            _renderAddr.Clear(); _lifeAddr.Clear(); _lifeMiss.Clear(); _targetAddr.Clear(); _targetMiss.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear();
+            _renderAddr.Clear(); _lifeAddr.Clear(); _lifeMiss.Clear(); _targetAddr.Clear(); _targetMiss.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear(); _stateAddr.Clear(); _stateMiss.Clear(); _iconMiss.Clear();
             _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _iconId.Clear(); _iconIdMiss.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear(); _ritualShop = null;
             MonsterReads.NewArea();
             _entCacheKey = areaInstance;
@@ -553,7 +531,7 @@ public sealed partial class Poe2Live
     /// <summary>One of the entity's <see cref="Poe2.StateMachine.States"/>, or -1 when it can't be read.</summary>
     private long State(nint entity, int index)
     {
-        var sm = ResolveComponent(entity, "StateMachine");
+        var sm = RetriedComponent(entity, "StateMachine", _stateAddr, _stateMiss);
         var states = sm == 0 ? 0 : Ptr(sm + Poe2.StateMachine.States);
         return states != 0 && _reader.TryReadStruct<long>(states + index * 8, out var s) && s is >= 0 and < 16 ? s : -1;
     }
@@ -561,7 +539,7 @@ public sealed partial class Poe2Live
     /// <summary>The icon shown right now. <see cref="ReadMinimapIconId"/> keeps the first one it saw, and some entities swap theirs.</summary>
     private string IconNow(nint entity)
     {
-        var icon = ResolveComponent(entity, "MinimapIcon");
+        var icon = RetriedComponent(entity, "MinimapIcon", _iconAddr, _iconMiss);
         var row = icon == 0 ? 0 : Ptr(icon + Poe2.MinimapIcon.IconRow);
         var id = row == 0 ? 0 : Ptr(row);
         try { return id == 0 ? "" : _reader.ReadStringUtf16(id, 64); } catch { return ""; }
@@ -572,7 +550,7 @@ public sealed partial class Poe2Live
     private void EvictEntity(nint entity)
     {
         _renderAddr.Remove(entity); _lifeAddr.Remove(entity); _lifeMiss.Remove(entity); _targetAddr.Remove(entity); _targetMiss.Remove(entity); _posAddr.Remove(entity);
-        _ompAddr.Remove(entity); _chestAddr.Remove(entity); _category.Remove(entity);
+        _ompAddr.Remove(entity); _chestAddr.Remove(entity); _stateAddr.Remove(entity); _stateMiss.Remove(entity); _iconMiss.Remove(entity); _category.Remove(entity);
         _meta.Remove(entity); _iconAddr.Remove(entity); _iconId.Remove(entity); _iconIdMiss.Remove(entity); _rarity.Remove(entity); _mods.Remove(entity); _itemIdent.Remove(entity);
     }
 
@@ -748,7 +726,7 @@ public sealed partial class Poe2Live
         var (_, collected) = ReadIcon(device);
         var fail = new MonolithState(false, 0, -1, -1, false, collected);
 
-        var sm = ResolveComponent(device, "StateMachine");
+        var sm = RetriedComponent(device, "StateMachine", _stateAddr, _stateMiss);
         if (sm == 0) return fail;
         var first = Ptr(sm + Poe2.StateMachine.ListenerVec);
         if (first == 0 || !_reader.TryReadStruct<nint>(sm + Poe2.StateMachine.ListenerVec + 8, out var last)) return fail;
@@ -1330,109 +1308,6 @@ public sealed partial class Poe2Live
         var slash = path.LastIndexOf('/');
         var name = slash >= 0 ? path[(slash + 1)..] : path;
         return name.EndsWith(".tdt", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
-    }
-
-    /// <summary>Read the packed walkable grid (one nibble per cell, 2 cells/byte) into a flat 0/1 array.</summary>
-    public TerrainData? Terrain(nint areaInstance)
-    {
-        var terrain = areaInstance + ResolveTerrainOffset(areaInstance);
-        var first = Ptr(terrain + Poe2.Terrain.GridWalkableData);
-        if (!_reader.TryReadStruct<nint>(terrain + Poe2.Terrain.GridWalkableData + 8, out var last) || last == 0) return null;
-        if (!_reader.TryReadStruct<int>(terrain + Poe2.Terrain.BytesPerRow, out var bytesPerRow) || bytesPerRow <= 0 || bytesPerRow > 65536) return null;
-        var totalBytes = (long)last - (long)first;
-        if (first == 0 || totalBytes <= 0 || totalBytes > 64 * 1024 * 1024 || totalBytes % bytesPerRow != 0) return null;
-
-        var rows = (int)(totalBytes / bytesPerRow);
-        var width = bytesPerRow * 2;
-        if (rows <= 0 || rows > 65536) return null;
-
-        var raw = new byte[totalBytes];
-        if (_reader.TryReadBytes(first, raw) != raw.Length) return null;
-
-        var walk = new byte[width * rows];
-        for (var y = 0; y < rows; y++)
-        {
-            var rowBase = (long)y * bytesPerRow;
-            for (var x = 0; x < width; x++)
-            {
-                var b = raw[rowBase + (x >> 1)];
-                var nibble = (x & 1) == 0 ? (b & 0x0F) : (b >> 4);
-                walk[y * width + x] = (byte)(nibble != 0 ? 1 : 0);
-            }
-        }
-        // Two cells share a byte: with an odd number of columns the last one is filler, marked walkable from top to bottom.
-        if (TryTileTable(terrain, out var tiles, out _, out _) && width - tiles * GroundHeight.Side == 1)
-            for (var y = 0; y < rows; y++) walk[y * width + width - 1] = 0;
-        var data = new TerrainData(walk, width, rows) { Signature = HashTerrain(raw, raw.Length, bytesPerRow), Height16 = GroundHeights(terrain, width, rows) };
-        return data with { Outline = Pathfinding.MapOutline.Trace(data) };
-    }
-
-    /// <summary>The height of every cell (<see cref="GroundHeight"/>), or null when the tiles don't match the grid.</summary>
-    private short[]? GroundHeights(nint terrain, int width, int rows)
-    {
-        const int side = GroundHeight.Side;
-        if (!TryTileTable(terrain, out var tilesX, out var first, out var count) || count % tilesX != 0) return null;
-        var tilesY = count / tilesX;
-        // The grid may be a cell wider than its tiles: two cells share a byte.
-        if (width - tilesX * side is < 0 or >= side || rows - tilesY * side is < 0 or >= side) return null;
-        var tiles = new byte[count * Poe2.TileStructureSize];
-        if (_reader.TryReadBytes(first, tiles) != tiles.Length) return null;
-        var kinds = new Dictionary<long, byte[]>(); var high = new short[width * rows];
-        for (var i = 0; i < count; i++)
-        {
-            var at = i * Poe2.TileStructureSize; var kind = BitConverter.ToInt64(tiles, at + Poe2.TileStructure.SubTileDetailsPtr);
-            if (!kinds.TryGetValue(kind, out var data))
-            {
-                data = [];
-                if (Ptr((nint)kind) is var from && from != 0 && _reader.TryReadStruct<nint>((nint)kind + 8, out var to) && (long)to - from is > 0 and <= 0x1000 and var n)
-                {
-                    data = new byte[n];
-                    if (_reader.TryReadBytes(from, data) != data.Length) data = [];
-                }
-                kinds[kind] = data;
-            }
-            int level = BitConverter.ToInt16(tiles, at + Poe2.TileStructure.TileHeight), turn = tiles[at + Poe2.TileStructure.RotationSelector];
-            if (level == 0 && data.Length == 0) continue;
-            int left = (int)(i % tilesX) * side, top = (int)(i / tilesX) * side;
-            for (var y = 0; y < side; y++)
-                for (var x = 0; x < side; x++)
-                    high[(top + y) * width + left + x] = (short)(level + GroundHeight.Value(data, GroundHeight.Turned(turn, x, y)));
-        }
-        return high;
-    }
-
-    private byte[] _sigBuf = Array.Empty<byte>();
-
-    /// <summary>
-    /// Cheap change-detector for the walkable grid: reads the PACKED bytes (no unpack/allocation after the
-    /// first call — the buffer is reused) and hashes them with the same function <see cref="Terrain"/> stamps
-    /// into <see cref="TerrainData.Signature"/>. Returns 0 when the grid can't be read (zone loading). The grid
-    /// is NOT static for every area: a Breach expanding (the Breachstone "Twisted Domain" opens its arena as
-    /// the breach grows), scripted doors/bridges and partially-streamed grids at load all rewrite it after the
-    /// first read, so the overlay polls this and re-bakes when it changes.
-    /// </summary>
-    public ulong TerrainSignature(nint areaInstance)
-    {
-        var terrain = areaInstance + Poe2.AreaInstance.TerrainMetadata;
-        var first = Ptr(terrain + Poe2.Terrain.GridWalkableData);
-        if (!_reader.TryReadStruct<nint>(terrain + Poe2.Terrain.GridWalkableData + 8, out var last) || last == 0) return 0;
-        if (!_reader.TryReadStruct<int>(terrain + Poe2.Terrain.BytesPerRow, out var bytesPerRow) || bytesPerRow <= 0 || bytesPerRow > 65536) return 0;
-        var totalBytes = (long)last - (long)first;
-        if (first == 0 || totalBytes <= 0 || totalBytes > 64 * 1024 * 1024) return 0;
-        if (_sigBuf.Length < totalBytes) _sigBuf = new byte[totalBytes];
-        var span = _sigBuf.AsSpan(0, (int)totalBytes);
-        if (_reader.TryReadBytes(first, span) != span.Length) return 0;
-        return HashTerrain(_sigBuf, (int)totalBytes, bytesPerRow);
-    }
-
-    /// <summary>FNV-style 64-bit mix over the packed grid (8 bytes at a time) + its length/stride; never 0.</summary>
-    private static ulong HashTerrain(byte[] data, int length, int bytesPerRow)
-    {
-        ulong h = 1469598103934665603UL ^ (ulong)length ^ ((ulong)bytesPerRow << 40);
-        var words = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ulong>(data.AsSpan(0, length));
-        foreach (var w in words) h = (h ^ w) * 1099511628211UL;
-        for (var i = words.Length * 8; i < length; i++) h = (h ^ data[i]) * 1099511628211UL;
-        return h == 0 ? 1 : h;
     }
 
     private readonly List<nint> _mapEls = new();
