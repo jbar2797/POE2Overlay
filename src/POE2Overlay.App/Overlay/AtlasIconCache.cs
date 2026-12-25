@@ -14,9 +14,8 @@ namespace POE2Overlay.App;
 /// <see cref="ID2D1Bitmap"/> per icon on first draw, cached for the renderer's lifetime. Used by
 /// <see cref="OverlayRenderer"/> to stamp content icons above tracked / fogged atlas nodes (#5).
 ///
-/// <para>The overlay's render target is a stable <c>ID2D1DCRenderTarget</c> (it binds a DC per frame
-/// rather than living on a swapchain), so bitmaps created from it stay valid across window resizes —
-/// no device-loss recreation dance needed, same as <see cref="TerrainLayer"/>.</para>
+/// <para>The bitmaps stay valid when the window changes size. When the graphics card is reset the renderer drops this cache with the rest
+/// (<see cref="OverlayWindow.Generation"/>).</para>
 /// </summary>
 public sealed class AtlasIconCache : IDisposable
 {

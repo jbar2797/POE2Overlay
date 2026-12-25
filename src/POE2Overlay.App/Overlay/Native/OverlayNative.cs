@@ -15,6 +15,7 @@ internal static partial class OverlayNative
     public const uint WS_EX_LAYERED    = 0x00080000;
     public const uint WS_EX_NOACTIVATE = 0x08000000;
     public const uint WS_EX_TOOLWINDOW = 0x00000080; // hides from taskbar
+    public const uint WS_EX_NOREDIRECTIONBITMAP = 0x00200000; // Windows keeps no bitmap of its own for it: the content comes from DirectComposition
 
     // SetLayeredWindowAttributes flags
     public const uint LWA_COLORKEY = 0x00000001;

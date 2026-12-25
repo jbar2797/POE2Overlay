@@ -342,7 +342,7 @@ public sealed partial class RadarApp : IDisposable
         _atlas = new Poe2Atlas(reader, _live.Ui);
         _runeforge = new Poe2Runeforge(reader, _live.Ui);   // world-thread reader stack
         _exchange = new Poe2CurrencyExchange(reader, _live.Ui); // world-thread reader stack (same as _runeforge)
-        _window = OverlayWindow.Create();
+        _window = OverlayWindow.Create(_settings.GpuDrawing);
         _renderer = new OverlayRenderer(_window);
         // Clicking a legend row toggles that landmark in the path selection. Purely local UI — the
         // click lands on our own overlay window (never forwarded to the game). See UpdateClickThrough.
@@ -812,15 +812,14 @@ public sealed partial class RadarApp : IDisposable
         // fast per-frame reads + draw, so a slow world pass (big pack, zone load) never hitches frames.
         _worldThread = new Thread(WorldLoop) { IsBackground = true, Name = "POE2Overlay.World" };
         _worldThread.Start();
-        timeBeginPeriod(1);   // 1 ms timer resolution → the frame pacer below can actually hit FpsCap
+        timeBeginPeriod(1);   // the short sleeps while the graphics card draws (GpuSurface) are exact to 1 ms
         try
         {
-            var frameSw = System.Diagnostics.Stopwatch.StartNew();
+            using var pacer = new FramePacer();
             var fpsSw = System.Diagnostics.Stopwatch.StartNew();
             var fpsFrames = 0;
             while (!_shutdown)
             {
-                frameSw.Restart();
                 if (_gameHwnd == 0) _gameHwnd = OverlayNative.FindWindowForProcess(_process.ProcessId);
                 if (_gameHwnd != 0) { _window.TrackGameWindow(_gameHwnd); _uiMargin = UiLayout.Read(_readerRender, _window.Width, _window.Height).Margin; Diagnostics.RadarLog.NoteGameWindow(_window.Width, _window.Height, (int)_uiMargin); }
                 if (!_window.PumpMessages()) break;
@@ -858,12 +857,10 @@ public sealed partial class RadarApp : IDisposable
                     }
                     hz = _autoHz;
                 }
+                if (!_overlayHadContent) hz = Math.Min(hz, IdleHz);       // nothing on screen (another window is in front): only the keys to look at
                 var budgetMs = 1000.0 / hz;
-                var remaining = budgetMs - frameSw.Elapsed.TotalMilliseconds;
-                // Coarse-sleep most of the remainder (1 ms accurate now), then spin the last ~1.5 ms for a
-                // tight, low-jitter frame interval — what high-refresh tracking needs.
-                if (remaining > 2.0) Thread.Sleep((int)(remaining - 1.5));
-                while (frameSw.Elapsed.TotalMilliseconds < budgetMs) Thread.SpinWait(64);
+                var late = pacer.Wait(budgetMs);
+                if (_overlayHadContent && late > budgetMs) _frameTimes.Add(LateFrame, late);
             }
         }
         finally { timeEndPeriod(1); }
@@ -871,6 +868,7 @@ public sealed partial class RadarApp : IDisposable
 
     private const string WholePass = "(whole pass)", WholeFrame = "(whole frame)", LateFrame = "(late by, over 1 frame)";
     private const float SlowPassMs = 60f;
+    private const int IdleHz = 30;
     private long _nextSlowLog;
 
     /// <summary>The background world loop (~<see cref="WorldHz"/> Hz, adaptive): resolve the chain on its
@@ -1727,7 +1725,7 @@ public sealed partial class RadarApp : IDisposable
             h.Add(cfg.TierWeight); h.Add(cfg.OverlapPenalty); h.Add(cfg.UseTerrain); h.Add(cfg.RemnantWeightPerDiv); h.Add(cfg.HighValueDiv);
             h.Add(w.CurrencyRare); h.Add(w.Unique); h.Add(w.Maps); h.Add(w.Runes); h.Add(w.Currency); h.Add(w.Generic); h.Add(w.Marker); h.Add(w.Relic);
         });
-        Comp("terrain", walk == null ? "none" : "grid", h => h.Add(walk != null ? _terrain?.Signature ?? 0UL : 0UL));
+        Comp("terrain", walk == null ? "none" : "grid", h => h.Add(walk != null ? _terrain?.Shape ?? 0UL : 0UL));
         var changed = inputs.ChangedSince(_expPlanInputs);
         string Describe(IEnumerable<string> names) => string.Join(", ", names.Select(n =>
             _expPlanInputs is { } was && was.Parts.TryGetValue(n, out var o) && o.Info != comps[n].Info && comps[n].Info.Length > 0 ? $"{n} {o.Info}→{comps[n].Info}" : n));
@@ -2512,7 +2510,7 @@ public sealed partial class RadarApp : IDisposable
         // AreaInstance is a fresh object per area — use its address to invalidate per-area caches.
         if (areaInstance != _lastAreaInstance)
         {
-            _terrain = null; _lastAreaInstance = areaInstance;
+            _terrain = null; _terrainJob = null; _lastAreaInstance = areaInstance;
             // First grid-change / boss re-scan poll 2 s in (by then _landmarks belongs to THIS area).
             _bossRescans = 0;
             _terrainCheckAt = System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * 2;
@@ -2531,7 +2529,7 @@ public sealed partial class RadarApp : IDisposable
         // heal benefited monster bars; with split readers, _live must heal independently. Result discarded.
         _ = _live.PlayerVitals(localPlayer);
         _charLevel = _live.PlayerLevel(localPlayer);   // changes ~never; 30 Hz is plenty
-        _terrain ??= _worldTimes.Run("Terrain", () => _live.Terrain(areaInstance));
+        UpdateTerrain(areaInstance, areaCode);
         _steps.Run("Terrain changes", () => RefreshTerrainIfChanged(areaInstance, areaCode));
         _entities = _worldTimes.Run("Entities", () => _live.Entities(areaInstance, localPlayer));
         WarnIfMonsterReadsBroke();
@@ -3620,9 +3618,32 @@ public sealed partial class RadarApp : IDisposable
         RebuildSelectedPaths(selected);
     }
 
+    private Task<Poe2Live.TerrainData>? _terrainJob;     // the heights and the outline take a while: never in the world loop
+
+    private void StartTerrain(nint areaInstance)
+    {
+        if (_worldTimes.Run("Terrain, reading", () => _live.ReadTerrain(areaInstance)) is not { } bytes) return;
+        var before = _terrain;
+        _terrainJob = Task.Run(() => Poe2Live.BuildTerrain(bytes, before));
+    }
+
+    /// <summary>World thread, every pass: asks for the terrain of a new area and takes what the worker has ready.</summary>
+    private void UpdateTerrain(nint areaInstance, string areaCode)
+    {
+        if (_terrainJob is null) { if (_terrain is null) StartTerrain(areaInstance); return; }
+        if (!_terrainJob.IsCompleted) return;
+        var job = _terrainJob; _terrainJob = null;
+        if (!job.IsCompletedSuccessfully) { Console.Error.WriteLine($"[terrain] {job.Exception?.GetBaseException()}"); return; }
+        var (before, fresh) = (_terrain, job.Result);
+        _terrain = fresh;
+        if (before is null || ReferenceEquals(before.Outline, fresh.Outline)) return;      // new area, or a change that doesn't show
+        if (before.TileKinds != fresh.TileKinds) _live.InvalidateLandmarks();
+        Console.WriteLine($"[terrain] the ground changed in {areaCode}: {before.Width}x{before.Height} -> {fresh.Width}x{fresh.Height}");
+    }
+
     /// <summary>
     /// Every ~2 s (world thread): (1) poll a cheap hash of the packed walkable grid and, when it differs from
-    /// the grid we baked, re-read it — the terrain is NOT static in every area (the Breachstone "Twisted
+    /// the grid we have, read it again (<see cref="UpdateTerrain"/>) — the terrain is NOT static in every area (the Breachstone "Twisted
     /// Domain" grows its arena as the breach expands; doors/bridges open; a grid read during load can be
     /// partially streamed), and the old read-once-per-area cache left the radar map incomplete. A new
     /// <see cref="Poe2Live.TerrainData"/> instance makes the renderer re-bake and new replans use it; the
@@ -3635,16 +3656,8 @@ public sealed partial class RadarApp : IDisposable
         if (now < _terrainCheckAt) return;
         _terrainCheckAt = now + System.Diagnostics.Stopwatch.Frequency * 2;
 
-        if (_terrain is { } cur)
-        {
-            var sig = _live.TerrainSignature(areaInstance);
-            if (sig != 0 && sig != cur.Signature && _live.Terrain(areaInstance) is { } fresh && fresh.Signature != cur.Signature)
-            {
-                _terrain = fresh;
-                _live.InvalidateLandmarks();
-                Console.WriteLine($"[terrain] walkable grid changed in {areaCode}: {cur.Width}x{cur.Height} -> {fresh.Width}x{fresh.Height}, re-baked");
-            }
-        }
+        if (_terrainJob is null && _terrain is { } cur && _live.TerrainSignature(areaInstance) is var sig && sig != 0 && sig != cur.Signature)
+            StartTerrain(areaInstance);
 
         if (_settings.MapBossLandmarks && _bossRescans < 15 && Poe2Live.IsBossLandmarkArea(areaCode)
             && !_landmarks.Any(l => l.CuratedName == "Map Boss"))

@@ -1,31 +1,17 @@
 using System.Runtime.InteropServices;
 using POE2Overlay.App.Native;
-using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
-using Vortice.Mathematics;
 
 namespace POE2Overlay.App;
 
 /// <summary>
-/// Transparent, click-through, always-on-top overlay window with per-pixel alpha. Renders
-/// via Direct2D into a DIB-section-backed memory DC, then pushes the result to the layered
-/// window via <c>UpdateLayeredWindow</c> with <c>ULW_ALPHA</c>. Every pixel can be drawn at
-/// arbitrary alpha 0-255 and composites correctly with PoE underneath.
-///
-/// <para>Replaces the old chroma-key (LWA_COLORKEY) approach which couldn't represent
-/// partial transparency — pixels were either 100% opaque or exactly-magenta-keyed-out, with
-/// nothing in between, so any low-alpha draw produced "near magenta" pixels that rendered
-/// as solid pink.</para>
+/// Transparent, click-through, always-on-top overlay window in which every pixel has its own transparency. The renderer draws on
+/// <see cref="RenderTarget"/> with Direct2D and <see cref="Present"/> shows it. How it gets on the screen is up to the surface
+/// (<see cref="GpuSurface"/>, or <see cref="MemorySurface"/> where that one can't be made).
 /// </summary>
 public sealed class OverlayWindow : IDisposable
 {
-    /// <summary>
-    /// Compatibility shim for renderer code that used to clear with a chroma key. With
-    /// per-pixel alpha we clear with fully-transparent black instead.
-    /// </summary>
-    public static readonly Color4 ChromaKey = new(0f, 0f, 0f, 0f);
-
     private nint _hwnd;
     private nint _hInstance;
     private OverlayNative.WndProc _wndProcDelegate = null!;
@@ -52,36 +38,34 @@ public sealed class OverlayWindow : IDisposable
 
     private bool _trayAdded;
 
-    private ID2D1Factory? _d2dFactory;
+    private ID2D1Factory1? _d2dFactory;
     private IDWriteFactory? _dwriteFactory;
-    private ID2D1DCRenderTarget? _renderTarget;
-
-    // GDI plumbing for the DIB-backed compositor.
-    private nint _memDC;
-    private nint _dibSection;
-    private nint _dibSectionPrev; // previously-selected object in memDC
+    private IOverlaySurface? _surface;
+    private bool _wantGpu;
+    private long _retryAt;
 
     public int Width { get; private set; }
     public int Height { get; private set; }
     public int OriginX { get; private set; }
     public int OriginY { get; private set; }
-    public bool IsValid => _hwnd != 0 && _renderTarget != null;
+    public bool IsValid => _hwnd != 0 && _surface != null;
+    /// <summary>Drawn and shown by the graphics card alone.</summary>
+    public bool OnGpu => _surface is GpuSurface;
+    /// <summary>Changes when the surface is made again: what was made from the old <see cref="RenderTarget"/> is dead.</summary>
+    public int Generation { get; private set; }
 
     /// <summary>The overlay's window handle (for client-coord conversion of the cursor, etc.).</summary>
     public nint Handle => _hwnd;
 
-    /// <summary>
-    /// The render target. Same shape as before (ID2D1RenderTarget) but backed by the DIB
-    /// section instead of an HWND. Renderer code doesn't have to change.
-    /// </summary>
-    public ID2D1RenderTarget RenderTarget => _renderTarget!;
+    public ID2D1RenderTarget RenderTarget => _surface!.Target;
     public IDWriteFactory DWriteFactory => _dwriteFactory!;
 
-    private OverlayWindow() { }
+    private OverlayWindow(bool gpu) { _wantGpu = gpu; }
 
-    public static OverlayWindow Create()
+    /// <param name="gpu">Let the graphics card do it all when it can (setting <c>gpuDrawing</c>).</param>
+    public static OverlayWindow Create(bool gpu = true)
     {
-        var ow = new OverlayWindow();
+        var ow = new OverlayWindow(gpu);
         ow.Initialize();
         return ow;
     }
@@ -91,9 +75,11 @@ public sealed class OverlayWindow : IDisposable
         _hInstance = OverlayNative.GetModuleHandleW(null);
         _wndProcDelegate = WndProc;
         RegisterWindowClass();
-        CreateOverlayHwnd();
+        _d2dFactory = D2D1.D2D1CreateFactory<ID2D1Factory1>(Vortice.Direct2D1.FactoryType.SingleThreaded);
+        _dwriteFactory = DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
+        (Width, Height) = (800, 600);
+        CreateSurface();
         AddTrayIcon();
-        InitializeDirect2D();
     }
 
     /// <summary>Add a system-tray icon so users have an obvious way to quit (right-click → Exit).</summary>
@@ -171,133 +157,83 @@ public sealed class OverlayWindow : IDisposable
         }
     }
 
-    private void CreateOverlayHwnd()
+    /// <summary>The window and its surface. They go together: a window made for one kind of surface can't show the other.</summary>
+    private void CreateSurface()
     {
-        var exStyle = OverlayNative.WS_EX_TOPMOST
-                    | OverlayNative.WS_EX_TRANSPARENT
-                    | OverlayNative.WS_EX_LAYERED
-                    | OverlayNative.WS_EX_NOACTIVATE
-                    | OverlayNative.WS_EX_TOOLWINDOW;
-
-        _hwnd = OverlayNative.CreateWindowExW(
-            exStyle,
-            "POE2OverlayWindow",
-            "POE2OverlayWindow",
-            OverlayNative.WS_POPUP | OverlayNative.WS_VISIBLE,
-            0, 0, 800, 600,
-            0, 0, _hInstance, 0);
-
-        if (_hwnd == 0)
-            throw new InvalidOperationException("CreateWindowExW failed");
-
-        // No SetLayeredWindowAttributes — we compose via UpdateLayeredWindow each frame.
-        OverlayNative.ShowWindow(_hwnd, OverlayNative.SW_SHOW);
-    }
-
-    private void InitializeDirect2D()
-    {
-        _d2dFactory    = D2D1.D2D1CreateFactory<ID2D1Factory>(Vortice.Direct2D1.FactoryType.SingleThreaded);
-        _dwriteFactory = DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
-
-        // ID2D1DCRenderTarget renders into whatever DC we BindDC to each frame.
-        var rtProps = new RenderTargetProperties(
-            RenderTargetType.Default,
-            new PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, AlphaMode.Premultiplied),
-            96, 96, RenderTargetUsage.None, FeatureLevel.Default);
-        _renderTarget = _d2dFactory.CreateDCRenderTarget(rtProps);
-
-        AllocateBackingBitmap(800, 600);
-    }
-
-    /// <summary>
-    /// (Re)allocate the DIB section + memory DC at the given size and BindDC the render
-    /// target. Called on first init and whenever the game window resizes.
-    /// </summary>
-    private void AllocateBackingBitmap(int width, int height)
-    {
-        FreeBackingBitmap();
-
-        var screenDC = OverlayNative.GetDC(0);
-        try
+        if (_wantGpu)
         {
-            _memDC = OverlayNative.CreateCompatibleDC(screenDC);
-
-            var bmi = new OverlayNative.BITMAPINFO
+            try
             {
-                bmiHeader = new OverlayNative.BITMAPINFOHEADER
-                {
-                    biSize        = (uint)Marshal.SizeOf<OverlayNative.BITMAPINFOHEADER>(),
-                    biWidth       = width,
-                    biHeight      = -height,        // top-down DIB so D2D and Win32 agree on Y
-                    biPlanes      = 1,
-                    biBitCount    = 32,
-                    biCompression = OverlayNative.BI_RGB,
-                },
-            };
-            _dibSection = OverlayNative.CreateDIBSection(_memDC, ref bmi, OverlayNative.DIB_RGB_COLORS, out _, 0, 0);
-            if (_dibSection == 0) throw new InvalidOperationException("CreateDIBSection failed");
-
-            _dibSectionPrev = OverlayNative.SelectObject(_memDC, _dibSection);
-
-            _renderTarget!.BindDC(_memDC, new Vortice.RawRect(0, 0, width, height));
+                CreateOverlayHwnd(OverlayNative.WS_EX_NOREDIRECTIONBITMAP);
+                OverlayNative.SetLayeredWindowAttributes(_hwnd, 0, 255, OverlayNative.LWA_ALPHA);    // layered only so that clicks go through
+                _surface = new GpuSurface(_d2dFactory!, _hwnd, Width, Height);
+                Console.WriteLine("Overlay: drawn by the graphics card.");
+                return;
+            }
+            catch (Exception ex) when (ex is SharpGen.Runtime.SharpGenException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
+            {
+                Console.Error.WriteLine($"Overlay: the graphics card can't show it directly ({ex.Message.Trim()}). Using the slower way.");
+                CloseWindow(); _wantGpu = false;
+            }
         }
-        finally
-        {
-            OverlayNative.ReleaseDC(0, screenDC);
-        }
-
-        Width  = width;
-        Height = height;
+        CreateOverlayHwnd(0);
+        _surface = new MemorySurface(_d2dFactory!, _hwnd, Width, Height);
     }
 
-    private void FreeBackingBitmap()
+    private void CreateOverlayHwnd(uint extraStyle)
     {
-        if (_memDC != 0 && _dibSectionPrev != 0)
-        {
-            OverlayNative.SelectObject(_memDC, _dibSectionPrev);
-            _dibSectionPrev = 0;
-        }
-        if (_dibSection != 0) { OverlayNative.DeleteObject(_dibSection); _dibSection = 0; }
-        if (_memDC != 0)      { OverlayNative.DeleteDC(_memDC);          _memDC = 0; }
+        _hwnd = OverlayNative.CreateWindowExW(
+            OverlayNative.WS_EX_TOPMOST | OverlayNative.WS_EX_TRANSPARENT | OverlayNative.WS_EX_LAYERED | OverlayNative.WS_EX_NOACTIVATE | OverlayNative.WS_EX_TOOLWINDOW | extraStyle,
+            "POE2OverlayWindow", "POE2OverlayWindow", OverlayNative.WS_POPUP | OverlayNative.WS_VISIBLE,
+            OriginX, OriginY, Width, Height, 0, 0, _hInstance, 0);
+        if (_hwnd == 0) throw new InvalidOperationException("CreateWindowExW failed");
+        OverlayNative.ShowWindow(_hwnd, OverlayNative.SW_SHOW);
+        _clickThrough = true;
     }
 
-    /// <summary>
-    /// Push the latest D2D render to the screen via UpdateLayeredWindow with per-pixel alpha.
-    /// Must be called after the renderer's <c>EndDraw</c> each frame, while the DIB is in
-    /// a consistent state.
-    /// </summary>
+    /// <summary>Destroys the window without ending the program: only the one in <c>_hwnd</c> does that (see WM_DESTROY).</summary>
+    private void CloseWindow() { var old = _hwnd; _hwnd = 0; if (old != 0) OverlayNative.DestroyWindow(old); }
+
+    /// <summary>The driver limits programs in the background and there is nothing the overlay can do about it: on to the way that has no such limit.</summary>
+    private void LeaveGpu()
+    {
+        Console.Error.WriteLine("Overlay: the graphics driver limits the frame rate of programs in the background. Using the other way. " +
+            "For the smoothest overlay turn off \"Background Application Max Frame Rate\" in the NVIDIA app and open the radar again.");
+        Generation++;
+        _surface?.Dispose(); _surface = null; _wantGpu = false;
+        RemoveTrayIcon(); CloseWindow();
+        CreateSurface();
+        AddTrayIcon();
+    }
+
+    /// <summary>Shows what was drawn. After the renderer's <c>EndDraw</c>.</summary>
     public void Present()
     {
-        if (_hwnd == 0 || _memDC == 0) return;
+        if (_surface?.Present(OriginX, OriginY) == false) DropSurface();
+        else if (_surface?.HeldBack == true) LeaveGpu();
+    }
 
-        OverlayNative.GdiFlush();
-        var screenDC = OverlayNative.GetDC(0);
-        try
-        {
-            var dstPos = new OverlayNative.POINT { X = OriginX, Y = OriginY };
-            var size   = new OverlayNative.SIZE  { cx = Width,  cy = Height };
-            var srcPos = new OverlayNative.POINT { X = 0,       Y = 0 };
-            var blend  = new OverlayNative.BLENDFUNCTION
-            {
-                BlendOp             = OverlayNative.AC_SRC_OVER,
-                BlendFlags          = 0,
-                SourceConstantAlpha = 255,
-                AlphaFormat         = OverlayNative.AC_SRC_ALPHA,
-            };
+    /// <summary>The graphics card was reset (a new driver, a crash of a game, sleep): the surface is made again in <see cref="TrackGameWindow"/>.</summary>
+    public void DropSurface()
+    {
+        if (_surface is null) return;
+        Console.Error.WriteLine("Overlay: the graphics card was reset, starting the drawing again.");
+        Generation++;
+        _surface.Dispose(); _surface = null; _retryAt = Environment.TickCount64 + 500;
+    }
 
-            OverlayNative.UpdateLayeredWindow(
-                _hwnd, screenDC, ref dstPos, ref size,
-                _memDC, ref srcPos, 0, ref blend, OverlayNative.ULW_ALPHA);
-        }
-        finally
-        {
-            OverlayNative.ReleaseDC(0, screenDC);
-        }
+    private void RestoreSurface()
+    {
+        if (_surface != null || Environment.TickCount64 < _retryAt) return;
+        _retryAt = Environment.TickCount64 + 2000;
+        try { _surface = _wantGpu ? new GpuSurface(_d2dFactory!, _hwnd, Width, Height) : new MemorySurface(_d2dFactory!, _hwnd, Width, Height); }
+        catch (Exception ex) when (ex is SharpGen.Runtime.SharpGenException or InvalidOperationException) { Console.Error.WriteLine($"Overlay: not yet ({ex.Message.Trim()})."); }
     }
 
     /// <summary>Follow the area PoE draws in (not its title bar or borders); resize backing bitmap if dimensions changed.</summary>
     public bool TrackGameWindow(nint gameHwnd)
     {
+        RestoreSurface();
         if (gameHwnd == 0) return false;
         if (!OverlayNative.GetClientArea(gameHwnd, out var rect)) return false;   // minimised: keep the last size
 
@@ -307,10 +243,12 @@ public sealed class OverlayWindow : IDisposable
 
         if (rect.Left != OriginX || rect.Top != OriginY || w != Width || h != Height)
         {
-            if (w != Width || h != Height) AllocateBackingBitmap(w, h);
-            OriginX = rect.Left;
-            OriginY = rect.Top;
-            // Position is communicated to the OS via UpdateLayeredWindow's pptDst.
+            var resized = w != Width || h != Height;
+            (OriginX, OriginY, Width, Height) = (rect.Left, rect.Top, w, h);
+            if (_wantGpu) OverlayNative.SetWindowPos(_hwnd, 0, OriginX, OriginY, w, h, OverlayNative.SWP_NOZORDER | OverlayNative.SWP_NOACTIVATE);   // the other kind moves with every frame
+            if (resized)
+                try { _surface?.Resize(w, h); }
+                catch (SharpGen.Runtime.SharpGenException) { DropSurface(); }
         }
 
         return true;
@@ -366,7 +304,7 @@ public sealed class OverlayWindow : IDisposable
             OnClientClick?.Invoke(x, y);
             return 0;
         }
-        if (msg == OverlayNative.WM_DESTROY)
+        if (msg == OverlayNative.WM_DESTROY && hwnd == _hwnd)
         {
             OverlayNative.PostQuitMessage(0);
             return 0;
@@ -377,14 +315,9 @@ public sealed class OverlayWindow : IDisposable
     public void Dispose()
     {
         RemoveTrayIcon();
-        _renderTarget?.Dispose();
+        _surface?.Dispose();
         _dwriteFactory?.Dispose();
         _d2dFactory?.Dispose();
-        FreeBackingBitmap();
-        if (_hwnd != 0)
-        {
-            OverlayNative.DestroyWindow(_hwnd);
-            _hwnd = 0;
-        }
+        CloseWindow();
     }
 }

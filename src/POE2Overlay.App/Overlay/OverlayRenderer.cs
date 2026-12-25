@@ -54,12 +54,15 @@ public sealed class OverlayRenderer : IDisposable
     private ID2D1SolidColorBrush? _bPath;  // recolored per route via SetColor
     private ID2D1SolidColorBrush? _bStyle; // scratch brush for config-driven icons / HP bars (recolored per draw)
     private bool _ready;
+    private int _madeFor;                  // the window's surface everything here was made from
 
     public OverlayRenderer(OverlayWindow window) { _window = window; }
 
     private void EnsureResources()
     {
-        if (_ready) return;
+        if (_ready && _madeFor == _window.Generation) return;
+        if (_ready) Release();
+        _madeFor = _window.Generation;
         var rt = _window.RenderTarget;
         _pen = new OverlayPen(rt, _window.DWriteFactory);
         _gameIcons = new GameIconCache(GameIcons.Map);
@@ -88,7 +91,7 @@ public sealed class OverlayRenderer : IDisposable
     {
         if (!_window.IsValid) return;
         EnsureResources();
-        var rt = _window.RenderTarget;
+        var rt = _window.RenderTarget; bool lost;
         rt.BeginDraw();
         rt.Clear(new Color4(0f, 0f, 0f, 0f));
         rt.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Grayscale;
@@ -153,8 +156,8 @@ public sealed class OverlayRenderer : IDisposable
             }
             if (ctx.Active && ctx.Toast is { Length: > 0 } toast) DrawToast(rt, ctx, toast);
         }
-        finally { rt.EndDraw(); }
-        if (show) _window.Present();
+        finally { lost = rt.EndDraw().Failure; }
+        if (lost) _window.DropSurface(); else if (show) _window.Present();
     }
 
     /// <summary>The F10 atlas route: the shortest path (through the node connection graph) from the player's
@@ -1908,13 +1911,16 @@ public sealed class OverlayRenderer : IDisposable
         return new NumVec2(center.X + md.X, center.Y + md.Y);
     }
 
-    public void Dispose()
+    public void Dispose() => Release();
+
+    private void Release()
     {
-        _pen?.Dispose(); _gameIcons?.Dispose(); _templeIcons?.Dispose(); _round?.Dispose(); _pointer?.Dispose();
+        _ready = false;
+        _pen?.Dispose(); _gameIcons?.Dispose(); _templeIcons?.Dispose(); _round?.Dispose(); _pointer?.Dispose(); _pointer = null;
         _bPath?.Dispose(); _bStyle?.Dispose();
         foreach (var geo in _geoCache.Values.Where(g => g is not null).Distinct()) geo!.Dispose();
         _geoCache.Clear();
-        _terrain?.Dispose();
+        _terrain?.Dispose(); _terrain = null;
         _atlasIcons?.Dispose();
     }
 }

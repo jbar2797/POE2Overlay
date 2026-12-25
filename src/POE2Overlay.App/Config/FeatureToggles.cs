@@ -41,6 +41,8 @@ public static class FeatureToggles
 
         new("autoUpdate", "Update when it opens", "Overlay", s => s.AutoUpdate, (s, v) => s.AutoUpdate = v, "Installs a newer version from GitHub when the program opens"),
 
+        new("gpuDrawing", "Draw with the graphics card", "Overlay", s => s.GpuDrawing, (s, v) => s.GpuDrawing = v, "Off, the overlay is drawn the older, slower way. After changing it, open the radar again"),
+
         // ── Radar ──
         new("showTerrain", "Terrain", "Radar", s => s.ShowTerrain, (s, v) => s.ShowTerrain = v, "Walkable-terrain bitmap"),
         new("showPlayerBlip", "Player blip", "Radar", s => s.ShowPlayerBlip, (s, v) => s.ShowPlayerBlip = v, "Dot marking your own position"),

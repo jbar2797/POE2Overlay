@@ -13,6 +13,8 @@ public sealed class RadarSettings
 {
     /// <summary>Install a newer version when the program opens (<see cref="Updater"/>). Off = only tell about it.</summary>
     public bool AutoUpdate { get; set; } = true;
+    /// <summary>The graphics card draws and shows the overlay by itself (Overlay/OverlaySurface.cs). Off = the older way, slower, for a PC where nothing shows. Read at the start.</summary>
+    public bool GpuDrawing { get; set; } = true;
     /// <summary>The key that saves a problem report (Diagnostics/BugReport.cs). F4; 0 = off.</summary>
     public int ReportHotkey { get; set; } = 0x73;
 

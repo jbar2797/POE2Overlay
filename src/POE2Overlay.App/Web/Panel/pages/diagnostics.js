@@ -29,5 +29,5 @@ export default function diagnostics() {
         h('li', {}, h('p', {}, 'Download the file and send it to the developers'), h('a', { class: 'btn primary', href: '/api/diag/export', download: '' }, icon('download'), 'Download reports'),
           h('p', { class: 'help' }, 'Your Windows user, PC name, character name and e-mails are removed from the file. The pictures stay on your PC.')))),
     h('section', { class: 'section' }, h('h2', {}, 'Log of this session'), file, about),
-    h('section', { class: 'section' }, h('h2', {}, 'Program'), row(rowOf('autoUpdate')), h('div', { class: 'toolbar' }, quit, h('a', { class: 'btn', href: '/classic' }, 'Open the old panel'))));
+    h('section', { class: 'section' }, h('h2', {}, 'Program'), row(rowOf('autoUpdate')), row(rowOf('gpuDrawing')), h('div', { class: 'toolbar' }, quit, h('a', { class: 'btn', href: '/classic' }, 'Open the old panel'))));
 }
