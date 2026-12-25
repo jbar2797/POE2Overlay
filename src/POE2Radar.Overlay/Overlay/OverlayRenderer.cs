@@ -1484,19 +1484,22 @@ public sealed class OverlayRenderer : IDisposable
             var isUnique = e.Rarity == Poe2Live.Rarity.Unique;
             var stMob = isUnique ? ctx.Styles.MonsterUnique : ctx.Styles.MonsterRare;   // only read for rares/uniques
             var icon = ctx.GameIcons ? GameIcons.For(e, rule?.Icon) : null;
+            // A rare or boss that can't be hit right now (a phase, still in its essence) is faded until it can.
+            var fade = !e.Targetable && Web.DisplayRules.IsRareOrUniqueMonster(e) ? 0.4f : 1f;
             // No rule: the Monster·Rare / Monster·Unique icon style (its Enabled flag ignored — "always").
             var r = rule is null
-                ? DrawMark(rt, ctx, icon, stMob.Shape, ParseColor(stMob.Color, Math.Max(stMob.Opacity, 0.85f)), stMob.Size, p)
-                : DrawMark(rt, ctx, icon, rule.Shape, ParseColor(rule.Color, rule.Opacity), rule.Size, p, e.Done);
+                ? DrawMark(rt, ctx, icon, stMob.Shape, ParseColor(stMob.Color, Math.Max(stMob.Opacity, 0.85f) * fade), stMob.Size, p)
+                : DrawMark(rt, ctx, icon, rule.Shape, ParseColor(rule.Color, rule.Opacity * fade), rule.Size, p, e.Done);
             if (!e.Done && !string.IsNullOrEmpty(rule?.Label) && (icon is null || ctx.ShowIconLabels))
                 _pen!.Loose(rule.Label, Face.Small, p.X + r + _pen.U(7), p.Y, Skin.Ivory2);
             // Rarity ring: always on uniques (boss marker), and on rares restyled by a non-rarity rule (e.g. a
             // mechanic rule) so a rare never looks like a plain mob. The game's skulls already say the rarity.
             if (rareMark && icon is not ("RareMonsterAlive" or "UniqueMonsterAlive") && (isUnique || (rule != null && string.IsNullOrEmpty(rule.Rarity))))
             {
-                Ring(rt, p, r + 3f, ParseColor(stMob.Color, 1f), 1.8f);
-                if (isUnique) Ring(rt, p, r + 6.5f, ParseColor(stMob.Color, 1f), 1.2f);
+                Ring(rt, p, r + 3f, ParseColor(stMob.Color, fade), 1.8f);
+                if (isUnique) Ring(rt, p, r + 6.5f, ParseColor(stMob.Color, fade), 1.2f);
             }
+            if (e.Aimed) Ring(rt, p, r + (isUnique ? 10f : 6f) * _pen!.S, Skin.Ivory, 1.8f);   // what the player is aiming at
         }
 
         // Static tile landmarks (boss arena, treasure, …). Each is styled by its matching "Tile"

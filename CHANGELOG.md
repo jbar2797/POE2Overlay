@@ -6,6 +6,8 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Changed
 
+- **A white ring marks the enemy you are aiming at** on the map.
+- **Rares and bosses fade while they can't be hit** and light up again when they can.
 - **The radar says when a game patch breaks the enemy dots**, and shows too many of them meanwhile instead of none.
 - **A copy you built yourself is never replaced by an update.** It tells you about the new version and leaves your copy alone.
 - **The Ritual guide sits on the left of the Favours window**, next to the rewards. It was on the right, over the name in the item tooltips.

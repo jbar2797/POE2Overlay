@@ -74,9 +74,10 @@ public sealed partial class Poe2Live
         uint Id, nint Address, System.Numerics.Vector2 Grid, Vector3 World, EntityCategory Category, string Metadata,
         int HpCur, int HpMax, bool Poi, byte Reaction, Rarity Rarity, bool Opened, bool IconComplete = false,
         IReadOnlyList<string>? Mods = null, string? ItemArt = null, bool ItemIdentified = true, string? ItemName = null,
-        string IconId = "", bool Done = false, bool Targetable = true)
+        string IconId = "", bool Done = false, bool Targetable = true, bool Aimed = false)
     {
         // Targetable (positional): the game lets the player aim at it. Read for monsters only; true when it can't be told.
+        // Aimed (positional): the monster the player is aiming at right now.
         // Done (positional): a fixed mechanic (SeenMemory.Fixed) already played. Those never set Opened / IconComplete: that hides
         // the marker, and this one stays, in gray.
         // IconId (positional): the MinimapIcons.dat id of the icon the game shows for it (ReadMinimapIconId); "" = none.
@@ -473,10 +474,10 @@ public sealed partial class Poe2Live
             var iconId = poi ? ReadMinimapIconId(entity) : "";
             var done = ReadMechanic(entity, meta, g, ref opened, ref iconComplete, ref iconId);
             var reaction = ReadReaction(entity);
-            var targetable = true;
+            var targetable = true; var aimed = false;
             if (cat == EntityCategory.Monster)
             {
-                var flag = ReadTargetable(entity, out var hasFlag);
+                var flag = ReadTargetable(entity, out var hasFlag, out aimed);
                 if ((reaction & 0x7F) != 1) MonsterReads.Observe(id, flag, hpCur, hpMax);
                 // Not trusted (never read 1 yet, or a patch moved it): show the effects too rather than hide every enemy.
                 if (MonsterReads.FlagTrusted) targetable = flag ?? hasFlag;
@@ -484,7 +485,7 @@ public sealed partial class Poe2Live
             }
             dots.Add(new EntityDot(id, entity, g, wv, cat, meta, hpCur, hpMax,
                 poi, reaction, rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName,
-                iconId, done, targetable));
+                iconId, done, targetable, aimed && MonsterReads.FlagTrusted));
         }
     }
 
@@ -1011,11 +1012,14 @@ public sealed partial class Poe2Live
 
     /// <summary>Whether the player can aim at a monster; null when it can't be told. <paramref name="hasFlag"/> false = it has no such
     /// component, which is an effect (curse zones).</summary>
-    private bool? ReadTargetable(nint entity, out bool hasFlag)
+    private bool? ReadTargetable(nint entity, out bool hasFlag, out bool aimed)
     {
         var comp = RetriedComponent(entity, "Targetable", _targetAddr, _targetMiss);
-        hasFlag = comp != 0;
-        return hasFlag && _reader.TryReadStruct<byte>(comp + Poe2.Targetable.IsTargetable, out var flag) && flag <= 1 ? flag == 1 : null;
+        hasFlag = comp != 0; aimed = false;
+        // The two flags are 2 bytes apart: one read for both.
+        if (!hasFlag || !_reader.TryReadStruct<int>(comp + Poe2.Targetable.IsTargetable, out var bytes) || (bytes & 0xFF) > 1) return null;
+        aimed = ((bytes >> ((Poe2.Targetable.IsTargetedByPlayer - Poe2.Targetable.IsTargetable) * 8)) & 0xFF) == 1;
+        return (bytes & 0xFF) == 1;
     }
 
     private (int cur, int max) ReadHp(nint entity)
