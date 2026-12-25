@@ -84,6 +84,7 @@ public sealed class OverlayRenderer : IDisposable
         {
             // Draw nothing unless PoE2 is the foreground window — so the overlay never shows
             // over other apps when you alt-tab. (The cleared frame above hides prior content.)
+            _claimed.Clear();
             var draw = ctx.Active && !ctx.OverlayHidden;   // master "Overlay visible" switch (toast still shows)
             if (draw && ctx.InGame && ctx.AtlasOpen)
             {
@@ -128,9 +129,12 @@ public sealed class OverlayRenderer : IDisposable
                 DrawRitualRewards(rt, ctx);            // value chips on the ritual tribute-shop tiles (screen-space)
                 DrawLootTags(rt, ctx);                 // value chips on the game's own loot tags (screen-space)
                 DrawHoverPrice(rt, ctx);               // price chip beside the hovered item's tooltip (screen-space)
-                DrawMonolithPanel(rt, ctx);            // nearby-monolith reward list (screen-space)
-                DrawExpeditionPanel(rt, ctx);          // Grand Expedition plan order + totals (screen-space, left)
-                DrawCurrencyExchange(rt, ctx);         // currency-exchange order-book depth panel (top-right, screen-space)
+                DrawCurrencyExchange(rt, ctx);         // next to the exchange window
+                if (!ctx.AtlasOpen && ctx.Temple is null)   // about the area, not about a screen that covers it
+                {
+                    DrawMonolithPanel(rt, ctx);        // nearby-monolith reward list (screen-space)
+                    DrawExpeditionPanel(rt, ctx);      // Grand Expedition plan order + totals (screen-space, left)
+                }
             }
             if (ctx.Active && ctx.Toast is { Length: > 0 } toast) DrawToast(rt, ctx, toast);
         }
@@ -674,7 +678,10 @@ public sealed class OverlayRenderer : IDisposable
         if (ctx.RuneLabels is not { Count: > 0 } labels) return;
         var pen = _pen!;
         foreach (var r in labels)      // just past the row's right edge, centred on it
-            pen.Chip(r.Text, r.X + r.W + pen.U(8), r.Y + (r.H - pen.ChipHeight) * 0.5f, ColorFromU(r.Color));
+        {
+            var at = PanelLayout.Beside(new Box(r.X, r.Y, r.W, r.H), pen.ChipWidth(r.Text), pen.ChipHeight, pen.U(8), ctx.WindowWidth, ctx.WindowHeight);
+            pen.Chip(r.Text, at.X, at.Y, ColorFromU(r.Color));
+        }
     }
 
     /// <summary>Ritual tribute-shop reward values: a value chip centered on the bottom edge of each reward
@@ -698,7 +705,11 @@ public sealed class OverlayRenderer : IDisposable
         if (ctx.LootTags is not { Count: > 0 } labels) return;
         var pen = _pen!;
         foreach (var t in labels)      // just past the tag's right edge, centred on it
-            pen.Chip(t.Value, t.X + t.W + pen.U(6), t.Y + (t.H - pen.ChipHeight) * 0.5f, Skin.Ivory, t.Highlight);
+        {
+            if (t.X + t.W < 0f || t.X > ctx.WindowWidth || t.Y + t.H < 0f || t.Y > ctx.WindowHeight) continue;
+            var at = PanelLayout.Beside(new Box(t.X, t.Y, t.W, t.H), pen.ChipWidth(t.Value), pen.ChipHeight, pen.U(6), ctx.WindowWidth, ctx.WindowHeight);
+            pen.Chip(t.Value, at.X, at.Y, Skin.Ivory, t.Highlight);
+        }
     }
 
     /// <summary>Price bar for the item under the cursor: a single-line styled bar aligned to the game
@@ -733,10 +744,10 @@ public sealed class OverlayRenderer : IDisposable
     private void DrawToast(ID2D1RenderTarget rt, RenderContext ctx, string text)
     {
         var pen = _pen!;
-        float h = pen.U(34), pad = pen.U(16), w = MathF.Round(pen.Width(text, Face.Strong) + pad * 2f);
+        float h = pen.U(34), pad = pen.U(16), w = MathF.Min(ctx.WindowWidth - pad, MathF.Round(pen.Width(text, Face.Strong) + pad * 2f));
         float x = MathF.Round((ctx.WindowWidth - w) * 0.5f), y = MathF.Round(ctx.WindowHeight * 0.12f);
         pen.Plate(new Vortice.RawRectF(x, y, x + w, y + h));
-        pen.Text(text, Face.Strong, x + pad, y, h, Skin.Ivory);
+        pen.Text(text, Face.Strong, x + pad, y, h, Skin.Ivory, w - pad * 2f);
     }
 
     /// <summary>Unpack a 0xAARRGGBB color (precomputed in RadarApp.BuildHpSpecs) to a Color4 — no string
@@ -997,7 +1008,9 @@ public sealed class OverlayRenderer : IDisposable
         if (ctx.ExpeditionPlan is not { ShowPanel: true, Phase: not ExpeditionPhase.Detonated } ep) return;
         var pen = _pen!;
         float pad = pen.U(12), row = pen.U(21), head = pen.U(30), arrow = pen.U(16), gap = pen.U(14);
-        var lines = ep.FullList ? ep.FullLines : ep.ActionLines;
+        IReadOnlyList<string> lines = ep.FullList ? ep.FullLines : ep.ActionLines;
+        var most = Math.Max(1, (int)((ctx.WindowHeight * 0.75f - head - pen.U(46)) / row));
+        if (lines.Count > most) lines = [.. lines.Take(most - 1), $"{lines.Count - most + 1} more in the panel (F3)"];
         // "Phase · fact · fact", spaced out on the line below the title.
         var facts = ep.Header.Split(" · ");
         var title = ep.Title;
@@ -1006,10 +1019,11 @@ public sealed class OverlayRenderer : IDisposable
         var w = MathF.Max(factsW, arrow + pen.U(6) + pen.Width(title, Face.Title));
         foreach (var l in lines) w = MathF.Max(w, pen.Width(l, Face.Body));
         w = MathF.Round(Math.Clamp(w + pad * 2f, pen.U(260), pen.U(ep.FullList ? 640 : 520)));
-        float x = pen.U(10), y = MathF.Round(ctx.WindowHeight * 0.28f), inner = w - pad * 2f;
+        var inner = w - pad * 2f;
         var headH = pen.U(6) + head + pen.U(20);
         var h = headH + (lines.Count > 0 ? pen.U(12) + row * lines.Count + pen.U(8) : pen.U(6));
-        if (_navRect.Left < x + w && _navRect.Top < y + h && _navRect.Bottom > y) x = _navRect.Right + pen.U(8);
+        var wantY = ctx.WindowHeight * 0.28f;
+        if (!Settle(ctx, w, h, [(pen.U(10), wantY), (_navRect.Right + pen.U(8), wantY)], out var x, out var y)) return;
         pen.Plate(new Vortice.RawRectF(x, y, x + w, y + h));
         pen.Chevron(x + pad - pen.U(3), y + pen.U(6) + (head - arrow) * 0.5f, arrow, ep.FullList, Skin.Mail);
         pen.Text(title, Face.Title, x + pad + arrow + pen.U(4), y + pen.U(6), head, Skin.Ivory, inner - arrow - pen.U(4));
@@ -1053,7 +1067,7 @@ public sealed class OverlayRenderer : IDisposable
 
         float k = ctx.WindowHeight / 1079f, w = pen.U(352);
         var x = MathF.Round(MathF.Min(ctx.WindowWidth * 0.5f + 478f * k, MathF.Min(view.RightEdge, ctx.WindowWidth) - pen.U(12) - w));   // 478 = the board's right tip
-        DrawGuidePanel(view.Lines, x, MathF.Round(70f * k), w);
+        DrawGuidePanel(ctx, view.Lines, x, MathF.Round(70f * k), w);
     }
 
     /// <summary>The arrow of a guide, on a disc: it points the way the piece travels, or at what to click.</summary>
@@ -1075,21 +1089,44 @@ public sealed class OverlayRenderer : IDisposable
     private void DrawRitualGuide(RenderContext ctx, RitualGuideView view)
     {
         var pen = _pen!;
-        if (view.ArrowY >= 0f)
+        if (view.ArrowY >= 0f && !(Tooltip(ctx) is { } tip && view.ArrowX >= tip.X && view.ArrowX <= tip.Right))
             if (view.ArrowDown) GuideArrow(view.ArrowX, view.ArrowY - pen.U(11), pen.U(15), 0f, 1f, true);
             else GuideArrow(view.ArrowX + pen.U(4), view.ArrowY + pen.U(17), pen.U(15), 0.71f, 0.71f, true);   // between the price of the tile above and its own
         float k = ctx.WindowHeight / 1079f, margin = pen.U(8);
         var x = MathF.Round(MathF.Max(margin, view.Window.X + pen.U(14) - pen.U(352)));      // 14: its rect has empty margins
         var w = MathF.Min(pen.U(352), MathF.Round(view.Window.X + 147f * k) - margin - x);   // 147 = the first column of rewards
-        if (w >= pen.U(190)) DrawGuidePanel(view.Lines, x, MathF.Round(308f * k), w);        // 308 = their first row
+        if (w >= pen.U(190)) DrawGuidePanel(ctx, view.Lines, x, MathF.Round(308f * k), w);        // 308 = their first row
         else
         {
             w = MathF.Min(pen.U(520), ctx.WindowWidth - margin * 2f);
-            DrawGuidePanel(view.Lines, MathF.Round(Math.Clamp(view.Window.X + (view.Window.W - w) * 0.5f, margin, ctx.WindowWidth - margin - w)), pen.U(4), w);
+            DrawGuidePanel(ctx, view.Lines, MathF.Round(Math.Clamp(view.Window.X + (view.Window.W - w) * 0.5f, margin, ctx.WindowWidth - margin - w)), pen.U(4), w);
         }
     }
 
-    private void DrawGuidePanel(IReadOnlyList<TempleLine> lines, float x, float y, float w)
+    private readonly List<Box> _claimed = new();   // the panels already drawn this frame
+
+    private static Box? Tooltip(RenderContext ctx) => ctx.HoveredItem is { } item ? PanelLayout.TooltipZone(item, ctx.WindowWidth, ctx.WindowHeight) : null;
+
+    /// <summary>Finds the place of a panel that is always there: off the HUD, the game's windows and the other panels. False = don't draw it now:
+    /// only over a window is there room, or an item's tooltip opens there.</summary>
+    private bool Settle(RenderContext ctx, float w, float h, IReadOnlyList<(float X, float Y)> preferred, out float x, out float y)
+    {
+        float W = ctx.WindowWidth, H = ctx.WindowHeight;
+        var windows = ctx.GameWindows ?? [];
+        var box = PanelLayout.Place(w, h, preferred, [.. windows, .. _claimed, new Box(_navRect.Left, _navRect.Top, _navRect.Right - _navRect.Left, _navRect.Bottom - _navRect.Top), .. PanelLayout.Hud(W, H, ctx.UiMargin)], W, H, _pen!.U(8));
+        (x, y) = (box.X, box.Y);
+        return PanelLayout.Covered(box, windows) <= 0f && Claim(ctx, box);
+    }
+
+    /// <summary>Takes the place, unless a tooltip opens there.</summary>
+    private bool Claim(RenderContext ctx, Box box)
+    {
+        if (Tooltip(ctx) is { } tip && box.Overlap(tip) > 0f) return false;
+        _claimed.Add(box);
+        return true;
+    }
+
+    private void DrawGuidePanel(RenderContext ctx, IReadOnlyList<TempleLine> lines, float x, float y, float w)
     {
         var pen = _pen!; float pad = pen.U(12), inner = w - pad * 2f, disc = pen.U(20), gap = pen.U(8), big = pen.U(36), small = pen.U(24);
         // Lay the lines out first: the plate needs the height.
@@ -1113,7 +1150,12 @@ public sealed class OverlayRenderer : IDisposable
                 cy += h; next = false; rule = false; if (!inStep) h = pen.U(l.Tone == TempleTone.Title ? 23 : 18);
             }
         }
-        pen.Plate(new Vortice.RawRectF(x, y, x + w, y + cy + pen.U(10)));
+        // The height is only known now: move the whole panel up if it would end below the screen.
+        var box = PanelLayout.Inside(new Box(x, y, w, cy + pen.U(10)), ctx.WindowWidth, ctx.WindowHeight, pen.U(4));
+        if (!Claim(ctx, box)) return;
+        float dx = box.X - x, dy = box.Y - y; x = box.X; y = box.Y;
+        rows = rows.ConvertAll(r => r with { X = r.X + dx, Y = r.Y + dy }); marks = marks.ConvertAll(m => m with { X = m.X + dx, Y = m.Y + dy });
+        pen.Plate(new Vortice.RawRectF(x, y, x + w, y + box.H));
         foreach (var r in rows)
         {
             if (r.Rule) pen.Rule(x + pad, x + w - pad, r.Y - pen.U(5));
@@ -1174,8 +1216,8 @@ public sealed class OverlayRenderer : IDisposable
         var pen = _pen!;
         float w = pen.U(268), pad = pen.U(12), head = pen.U(36), line = pen.U(18), titleH = pen.U(24), gap = pen.U(8), arrow = pen.U(16);
         // Left of the game's corner minimap (its frame is ~27% of the window height wide), not on top of it.
-        float x = MathF.Round(ctx.WindowWidth - ctx.UiMargin - ctx.WindowHeight * MinimapWidth - w - pen.U(8)), y = pen.U(8);
-        if (ctx.NavMenuCorner == "TopRight") x = _navRect.Left - w - pen.U(8);
+        var wantX = ctx.WindowWidth - ctx.UiMargin - ctx.WindowHeight * MinimapWidth - w - pen.U(8);
+        if (ctx.NavMenuCorner == "TopRight") wantX = _navRect.Left - w - pen.U(8);
 
         // Title bar doubles as a click target — clicking it toggles the collapsed state (persisted by RadarApp).
         // Registered after DrawNavMenu's rect clear, so it survives and is hit-tested for both clicks and the
@@ -1189,6 +1231,7 @@ public sealed class OverlayRenderer : IDisposable
             h += gap + titleH + line * rows;
         }
         if (list.Count > 0) h += gap;
+        if (!Settle(ctx, w, h, [(wantX, pen.U(8))], out var x, out var y)) return;
         pen.Plate(new Vortice.RawRectF(x, y, x + w, y + h));
         pen.Chevron(x + pad - pen.U(3), y + (head - arrow) * 0.5f, arrow, !collapsed, Skin.Mail);
         pen.Text("Monoliths", Face.Title, x + pad + arrow + pen.U(4), y, head, Skin.Ivory);
@@ -1243,18 +1286,21 @@ public sealed class OverlayRenderer : IDisposable
 
         var pen = _pen!;
         float pad = pen.U(12), row = pen.U(20), head = pen.U(36), small = pen.U(18), gap = pen.U(8), arrow = pen.U(16);
-        // Pin to the exchange window: the card sits just LEFT of the panel, top-aligned (fall back to the
-        // top-right corner when the panel screen rect isn't available). Its title bar opens and closes it.
-        var pinned = ctx.ExchangePanelX > 1f;
+        // Pin to the exchange window: the card sits just LEFT of the panel, top-aligned (the top-right corner when
+        // the panel screen rect isn't available). Its title bar opens and closes it.
+        var game = ctx.ExchangePanel;
         const string title = "Selling guide";
         var w = ctx.ExchangeCollapsed ? MathF.Round(pen.Width(title, Face.Title) + arrow + pen.U(4) + pad * 2f) : pen.U(320);
-        float x = MathF.Round(pinned ? MathF.Max(4f, ctx.ExchangePanelX - w - pen.U(8)) : ctx.WindowWidth - w - pen.U(10));
-        float y = MathF.Round(pinned ? ctx.ExchangePanelY : pen.U(10));
 
         const int maxRows = 6;
         var rowsShown = Math.Min(maxRows, sell.Count);
         var hasFill = ctx.ExchangeHaveQty > 0 && !string.IsNullOrEmpty(ctx.ExchangeFillNote);
         float h = ctx.ExchangeCollapsed ? head : head + small + (hasFill ? gap + pen.U(22) : 0f) + gap * 2f + small + row * rowsShown + gap;
+        // Left of the window, or right of it, or wherever it covers least; never past the edge of the screen.
+        var box = PanelLayout.Place(w, h, game.W > 0f ? [(game.X - w - pen.U(8), game.Y), (game.Right + pen.U(8), game.Y)] : [(ctx.WindowWidth - w, pen.U(10))],
+            [game, .. ctx.GameWindows ?? [], .. _claimed], ctx.WindowWidth, ctx.WindowHeight, pen.U(8));
+        if (!Claim(ctx, box)) return;
+        float x = box.X, y = box.Y;
         pen.Plate(new Vortice.RawRectF(x, y, x + w, y + h));
         pen.Chevron(x + pad - pen.U(3), y + (head - arrow) * 0.5f, arrow, !ctx.ExchangeCollapsed, Skin.Mail);
         pen.Text(title, Face.Title, x + pad + arrow + pen.U(4), y, head, Skin.Ivory);

@@ -101,9 +101,9 @@ public sealed class RadarApp : IDisposable
     //    Runeforge. Built on the world thread (panel read + ladder aggregation), read by the render thread.
     //    ExchangeRow is defined in RenderContext.cs so the ctx can carry it directly. ──
     private sealed record ExchangeRender(bool Open, IReadOnlyList<ExchangeRow> Offered, IReadOnlyList<ExchangeRow> Wanted,
-        string Summary, int HaveQty, string FillNote, float PanelX, float PanelY, bool Collapsed)
+        string Summary, int HaveQty, string FillNote, Box Panel, bool Collapsed)
     {
-        public static readonly ExchangeRender Closed = new(false, Array.Empty<ExchangeRow>(), Array.Empty<ExchangeRow>(), "", 0, "", 0f, 0f, false);
+        public static readonly ExchangeRender Closed = new(false, Array.Empty<ExchangeRow>(), Array.Empty<ExchangeRow>(), "", 0, "", default, false);
     }
     private volatile ExchangeRender _exchangeRender = ExchangeRender.Closed;
 
@@ -141,6 +141,10 @@ public sealed class RadarApp : IDisposable
         string Text, string Sub, bool Highlight);
     private sealed record HoverPriceRender(HoverPriceSpec Spec);  // reference wrapper (nullable struct can't be volatile)
     private volatile HoverPriceRender? _hoverPrice;               // null = nothing priced under the cursor
+    private sealed record HoveredSlot(Box Slot);
+    private volatile HoveredSlot? _hoveredItem;                  // any item under the cursor, priced or not: its tooltip is open
+    private volatile Box[] _gameWindows = [];                    // the game's open windows: the panels keep off them
+    private long _nextWindowScan;
     private DateTime _nextHoverScanUtc = DateTime.MinValue;
     private const int HoverScanThrottleMs = 120;                 // ~8×/s (pruned visible-tree walk)
     private HoverPriceLabel? _hoverFrame;                        // render-thread scratch (this frame's bar, if any)
@@ -1135,13 +1139,13 @@ public sealed class RadarApp : IDisposable
             }
         }
         // Pin anchor: the exchange panel's screen rect (read live on its own element) so the renderer can
-        // place the card at the panel's top-left. Falls back to (0,0) → renderer uses its default corner.
-        float panelX = 0f, panelY = 0f;
-        if (book.PanelAddr != 0 && _live.TryUiElementRect(book.PanelAddr, _window.Width, _window.Height, out var px, out var py, out _, out _, rescale: _controllerMode))
-        { panelX = px; panelY = py; }
+        // place the card next to it. An empty box → renderer uses its default corner.
+        var panel = default(Box);
+        if (book.PanelAddr != 0 && _live.TryUiElementRect(book.PanelAddr, _window.Width, _window.Height, out var px, out var py, out var pw, out var ph, rescale: _controllerMode))
+            panel = new Box(px, py, pw, ph);
 
         _exchangeRender = new ExchangeRender(true, offered, wanted, string.Join(" · ", parts), haveQty, fillNote,
-            panelX, panelY, _settings.CurrencyExchange.Collapsed);
+            panel, _settings.CurrencyExchange.Collapsed);
     }
 
     private double _ritualFee = 0.1;      // share of the price the game asks to defer; passives change it, so it is learned from the window
@@ -1267,6 +1271,7 @@ public sealed class RadarApp : IDisposable
         if (!cfg.Enabled || !_priceBook.IsLoaded)
         {
             if (_hoverPrice != null) _hoverPrice = null;
+            if (_hoveredItem != null) _hoveredItem = null;
             return;
         }
         var now = DateTime.UtcNow;
@@ -1274,9 +1279,10 @@ public sealed class RadarApp : IDisposable
         _nextHoverScanUtc = now.AddMilliseconds(HoverScanThrottleMs);
 
         // Cursor in overlay-client pixels (same space as TryUiElementRect); only while PoE2 is foreground.
-        if (GetForegroundWindow() != _gameHwnd || !OverlayNative.GetCursorPos(out var pt)) { _hoverPrice = null; return; }
+        if (GetForegroundWindow() != _gameHwnd || !OverlayNative.GetCursorPos(out var pt)) { _hoverPrice = null; _hoveredItem = null; return; }
         var (cx, cy) = ScreenToClientPoint(pt);
         var hov = _live.ReadHoveredItem(inGameState, _window.Width, _window.Height, cx, cy);
+        _hoveredItem = hov is { } on && !_controllerMode ? new HoveredSlot(new Box(on.BoxX, on.BoxY, on.BoxW, on.BoxH)) : null;
         if (hov is not { } h) { _hoverPrice = null; return; }
 
         // Ritual tribute shop: each priced tile already carries its own value chip (UpdateRitualRewards ran
@@ -1309,6 +1315,16 @@ public sealed class RadarApp : IDisposable
 
         _hoverPrice = new HoverPriceRender(new HoverPriceSpec(
             h.BoxX, h.BoxY, h.BoxW, h.BoxH, text, sub, highlight));
+    }
+
+    /// <summary>Which of the game's windows are open and where, four times a second. World thread.</summary>
+    private void UpdateGameWindows(nint inGameState)
+    {
+        var now = Environment.TickCount64;
+        if (now < _nextWindowScan) return;
+        _nextWindowScan = now + 250;
+        float w = _window.Width, h = _window.Height;
+        _gameWindows = _live.TallElements(inGameState, w, h).Select(e => new Box(e.X, e.Y, e.W, e.H)).Where(b => PanelLayout.IsWindow(b, w, h)).Distinct().ToArray();
     }
 
     /// <summary>Strip a leading "&lt;count&gt;x " from a stack tag ("5x Chaos Orb" → "Chaos Orb") so the name
@@ -2431,8 +2447,9 @@ public sealed class RadarApp : IDisposable
             ExchangeSummary: ex.Open ? ex.Summary : null,
             ExchangeHaveQty: ex.Open ? ex.HaveQty : 0,
             ExchangeFillNote: ex.Open ? ex.FillNote : null,
-            ExchangePanelX: ex.Open ? ex.PanelX : 0f,
-            ExchangePanelY: ex.Open ? ex.PanelY : 0f,
+            ExchangePanel: ex.Open ? ex.Panel : default,
+            GameWindows: _gameWindows,
+            HoveredItem: _hoveredItem?.Slot,
             ExchangeCollapsed: ex.Open && ex.Collapsed,
             Temple: _templeView,
             PriceText: _priceBook.Format,
@@ -2597,7 +2614,8 @@ public sealed class RadarApp : IDisposable
 
         // Hover price — the item under the cursor in an item UI (inventory/stash/vendor), priced + published
         // as a spec the render thread anchors beside the game tooltip (its rect re-read live).
-        _steps.Run("Item prices", () => UpdateHoverPrice(inGameState), () => _hoverPrice = null);
+        _steps.Run("Item prices", () => UpdateHoverPrice(inGameState), () => { _hoverPrice = null; _hoveredItem = null; });
+        _steps.Run("Game windows", () => UpdateGameWindows(inGameState), () => _gameWindows = []);
 
         // Runeshape monolith rewards — resolve each in-world monolith device + price its offered rewards
         // (area-wide, before the panel is opened). Publishes its own _monoRender bundle.

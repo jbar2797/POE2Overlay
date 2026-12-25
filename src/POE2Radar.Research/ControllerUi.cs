@@ -46,7 +46,16 @@ internal static class ControllerUi
         foreach (var x in ritual?.Rewards ?? []) Console.WriteLine($"              {x.Name} x{x.Stack}, cost {x.Cost}, at ({x.X:0},{x.Y:0}) {x.W:0}x{x.H:0}");
         Console.WriteLine($"Temple        {(live.ReadTemple(igs, w, h) == null ? "closed" : "read")}");
         Console.WriteLine($"Runeforge     {new Poe2Runeforge(r).ReadRewards(igs, w, h).Count} rewards");
-        Console.WriteLine($"Exchange      {(new Poe2CurrencyExchange(r).Read(igs).Open ? "read" : "closed")}");
+        var book = new Poe2CurrencyExchange(r).Read(igs);
+        Console.WriteLine($"Exchange      {(book.Open ? "read" : "closed")}");
+        if (book.Open)
+        {
+            live.TryUiElementRect(book.PanelAddr, w, h, out var ex, out var ey, out var ew, out var eh, rescale: ui.Controller);
+            Console.WriteLine($"              panel 0x{book.PanelAddr:X} at ({ex:0},{ey:0}) {ew:0}x{eh:0}, I Have {book.HaveQty}");
+            foreach (var (side, list) in new[] { ("offered", book.Offered), ("wanted", book.Wanted) })
+                Console.WriteLine($"              {side} {list.Count}: {string.Join("  ", list.Take(8).Select(x => $"{x.Get}/{x.Give} x{x.ListedCount}"))}");
+        }
+        foreach (var t in live.TallElements(igs, w, h)) Console.WriteLine($"Tall element  ({t.X:0},{t.Y:0}) {t.W:0}x{t.H:0}");
         Console.WriteLine($"Ground labels {live.ScanLootLabels(igs).Count}");
         Console.WriteLine($"Interface     {UiLayout.Read(r, w, h).Margin:0} px in from each side, {UiLayout.ExpectedMargin(w, h):0} expected");
         Console.WriteLine($"Map           zoom {live.ReadMap(igs, area).Zoom:0.00}, from state+0x{live.MapRootOffset:X}");

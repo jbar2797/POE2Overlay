@@ -181,7 +181,7 @@ public sealed partial class ToolWindows : IDisposable
     {
         if (!OverlayNative.GetWindowRect(_price.Hwnd, out var r)) return;
         int w = (int)(_tip.Width * Zoom), h = Math.Min((int)(_tip.Height * Zoom), _game.Height - 12), x = r.Left - _game.Left >= w + 8 ? r.Left - w - 4 : r.Right + 4;
-        _tip.Visible = show; Size(_tip, new Rectangle(x, Math.Clamp(r.Top + (int)(_tipRow * Zoom) - 8, _game.Top + 6, Math.Max(_game.Top + 6, _game.Bottom - h - 6)), w, h), show);
+        _tip.Visible = show; Size(_tip, new Rectangle(Math.Clamp(x, _game.Left, Math.Max(_game.Left, _game.Right - w)), Math.Clamp(r.Top + (int)(_tipRow * Zoom) - 8, _game.Top + 6, Math.Max(_game.Top + 6, _game.Bottom - h - 6)), w, h), show);
     }
 
     private void PlaceRegex()

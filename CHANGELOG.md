@@ -2,7 +2,7 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
-## Unreleased
+## 0.27.1 (2026-12-24)
 
 ### Changed
 
@@ -16,6 +16,9 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Fixed
 
+- **A shrine leaves the map once it is used** and does not come back when you walk away. Routes no longer lead to it.
+- **The "Selling guide" no longer shows up away from the Currency Exchange.** With a controller, a skill icon was taken for the exchange window.
+- **Panels always fit on the screen**, at any resolution. They keep off the inventory, the stash and other game windows, off the HUD and off each other, and step aside while an item's tooltip is open.
 - **The Atlas route to the Sacred Reservoir goes through the maps that open it.** The ones with essence streaming into it have to be finished first: they get a gold ring and their order (1/3, 2/3, 3/3), and the route covers what is left. Routes no longer pass through a map that is still locked.
 - **Corrupted maps count as open or completed on the Atlas.** They were taken for closed, so routes went around them or started too far away, and "hide completed" kept showing them.
 - **One feature that fails no longer freezes the map.** The rest goes on, the radar says which one stopped, and the log keeps the reason.

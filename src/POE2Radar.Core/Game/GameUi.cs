@@ -77,7 +77,7 @@ public sealed class GameUi
             var now = Environment.TickCount64;
             if (root != _root) { _root = root; _hostsUntil = 0; _retryAt.Clear(); }
             if (_retryAt.TryGetValue(key, out var at) && now < at) return 0;
-            if (now >= _hostsUntil) { CollectHosts(root); _hostsUntil = now + SearchIntervalMs; }
+            Refresh(root, now);
             foreach (var el in among)
                 if (probe(el) is var found && found != 0) return found;
             _retryAt[key] = now + SearchIntervalMs;
@@ -98,6 +98,25 @@ public sealed class GameUi
             if (Ptr(first + (nint)(i * 8)) is var el && el != 0 && Visible(el) && match(el)) return el;
         return 0;
     }
+
+    /// <summary>The visible elements that can be a window: the root's children, or with a controller everything below it that has children.</summary>
+    public List<nint> Candidates(nint inGameState)
+    {
+        var found = new List<nint>(); var ui = Resolve(inGameState);
+        if (ui.Root == 0) return found;
+        if (ui.Controller)
+            lock (_lock)
+            {
+                if (ui.Root != _root) { _root = ui.Root; _hostsUntil = 0; _retryAt.Clear(); }
+                Refresh(ui.Root, Environment.TickCount64);
+                found.AddRange(_windows);
+            }
+        else if (Children(ui.Root, out var first, out var n))
+            for (long i = 0; i < n; i++) if (Ptr(first + (nint)(i * 8)) is var el && el != 0 && Visible(el)) found.Add(el);
+        return found;
+    }
+
+    private void Refresh(nint root, long now) { if (now >= _hostsUntil) { CollectHosts(root); _hostsUntil = now + SearchIntervalMs; } }
 
     private void CollectHosts(nint root)
     {

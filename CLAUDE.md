@@ -106,6 +106,8 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   text. The palette lives in two places that must match: `Skin` here and `:root` in `Web/Panel/style.css`. Copies that can't import it:
   `WaitingPage.cs`, `PanelWindow.Background`, `Web/Panel/preview.js`, `ROUTE` in `pages/home.js`, the value colors in `RadarApp.cs`.
   The mark is drawn in `OverlayPen.Mark`, `index.html` (small drawing) and `WaitingPage.cs` (large drawing); `radar.ico` and `icon.svg` are the icon.
+- `Overlay/PanelLayout.cs` — **where panels go** (pure logic, tested at 17 screen sizes): whole on the screen, off the game's windows (`RadarApp._gameWindows`), the HUD and
+  each other. A new panel asks `OverlayRenderer.Settle` (always there) or `Place` + `Claim` (next to a game window); a tag next to a row uses `Beside`. Never clamp by hand.
 - `Overlay/GameIcons.cs` — the game's own map icons (848, `Assets/GameIcons`, rebuilt after a patch by
   `tools/game-icons/regenerate.py` from the installed game). `EntityDot.IconId` (the MinimapIcons.dat id) picks the exact art; the
   `Terms` table covers what the game leaves unmarked; `DisplayRule.Icon` overrides it (null = automatic, a name, or "none" = the
@@ -133,6 +135,7 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   `POE2RADAR_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
 - Fixed mechanics (`rememberFinds`): `Core/Game/SeenMemory.cs` says what they are (Breach, the breach you defend, Abyss, Ritual, supply chest) and remembers them out of range (pure logic);
   `Poe2Live.ReadMechanic` reads the "finished" signal of each and `Poe2Live.SleepingFinds` the entity map the game has not switched on yet. Finished = `EntityDot.Done`, drawn in gray.
+- Shrines: `SeenMemory.WatchShrines` decides that one was used (icon, aim flag, gone next to the player, its effect on the player) and keeps it off the map for the area. Not confirmed live yet.
 - Price check and regex menu (`priceCheck.*`, `regexMenu.*`): `Tools/ToolsHub.cs` ties it all, `Tools/ToolWindows.cs` has the WebView2 pop-ups over the game (own thread), `Tools/TradeSite.cs`
   the trade site with its limits (every request passes the 36-per-5-minutes gate: more earns a 10-minute block). `Core/Game/Poe2Live.Item.cs` reads the whole item and `ItemText.cs` writes it like the game's
   Ctrl+Alt+C, from `poe2_items.json` (after a patch: `python tools/item-data/regenerate.py`). The screens in `Web/Tools` are BUILT from https://github.com/ThePoyer/poe2-round-radar

@@ -347,8 +347,9 @@ public sealed record RenderContext(
     string? ExchangeSummary = null,
     int ExchangeHaveQty = 0,           // the "I Have" quantity the user is selling (0 = blank/unknown)
     string? ExchangeFillNote = null,   // the recommended-sale-ratio headline for that quantity
-    float ExchangePanelX = 0f,         // exchange-window screen rect top-left (pin anchor; 0 = default corner)
-    float ExchangePanelY = 0f,
+    Box ExchangePanel = default,       // the exchange window's screen rect (empty = default corner)
+    IReadOnlyList<Box>? GameWindows = null,   // the game's open windows (inventory, stash, …): panels keep off them
+    Box? HoveredItem = null,           // slot of the item under the mouse: whatever is where its tooltip opens steps aside
     bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
     // Temple Console guide (screen-space; only while the console is open). Covers the whole screen, so the map layers stay off.
     TempleGuideView? Temple = null,

@@ -117,4 +117,64 @@ public sealed class MapDotTests : IDisposable
         seen.Update([rare with { HpCur = 0 }], [], default, true, true);
         Assert.Empty(seen.Update([], [], default, true, true));
     }
+
+    // ── Shrines: a used one leaves the map for good, whichever sign the game shows first. ──
+    private const string ShrinePath = "Metadata/Shrines/Shrine";
+    private static readonly System.Numerics.Vector2 AtShrine = new(495, 0), FarAway = new(0, 0);
+    private static List<Poe2Live.EntityDot> View(params Poe2Live.EntityDot[] dots) => [.. dots];
+
+    /// <summary>What the map draws of the shrine after this pass: in view, or remembered.</summary>
+    private bool ShrineOnMap(SeenMemory seen, List<Poe2Live.EntityDot> view, Poe2Live.EntityDot[] asleep, System.Numerics.Vector2 player)
+        => seen.Update(view, asleep, player, true, true).Concat(view).Any(e => SeenMemory.IsShrine(e.Metadata) && Shown(e));
+
+    private void StaysGone(SeenMemory seen)
+    {
+        // Walking away: the game forgets it was used and lists it asleep like new.
+        Assert.False(ShrineOnMap(seen, View(), [Dot(ShrinePath)], FarAway));
+        Assert.False(ShrineOnMap(seen, View(Dot(ShrinePath)), [], FarAway));
+    }
+
+    [Fact]
+    public void Shrine_goes_when_its_icon_turns_inactive()
+    {
+        var seen = new SeenMemory();
+        Assert.True(ShrineOnMap(seen, View(Dot(ShrinePath)), [], AtShrine));
+        Assert.False(ShrineOnMap(seen, View(Dot(ShrinePath) with { IconComplete = true }), [], AtShrine));
+        StaysGone(seen);
+    }
+
+    [Fact]
+    public void Shrine_goes_when_it_can_no_longer_be_aimed_at()
+    {
+        var seen = new SeenMemory();
+        Assert.True(ShrineOnMap(seen, View(Dot(ShrinePath, targetable: false)), [], AtShrine));   // not usable yet: still a shrine to come back to
+        Assert.True(ShrineOnMap(seen, View(Dot(ShrinePath)), [], AtShrine));
+        Assert.False(ShrineOnMap(seen, View(Dot(ShrinePath, targetable: false)), [], AtShrine));
+        StaysGone(seen);
+    }
+
+    [Fact]
+    public void Shrine_goes_when_its_effect_appears_on_the_player()
+    {
+        var seen = new SeenMemory();
+        var effect = Dot("Metadata/Monsters/Daemon/Shrines/ShrineLightningDaemonPlayer@79") with { Id = 7, Grid = AtShrine };
+        var other = Dot(ShrinePath) with { Id = 2, Grid = new(900, 0) };
+        Assert.True(ShrineOnMap(seen, View(Dot(ShrinePath)), [], AtShrine));
+        Assert.False(ShrineOnMap(seen, View(Dot(ShrinePath), effect), [], AtShrine));
+        Assert.True(ShrineOnMap(seen, View(other, effect with { Grid = new(895, 0) }), [], new(895, 0)));   // the same effect, walking past another shrine
+    }
+
+    [Fact]
+    public void Shrine_goes_when_the_game_switches_it_off_next_to_the_player_but_not_on_the_way_out()
+    {
+        var seen = new SeenMemory(); var body = Dot("Metadata/Monsters/Rat@1", 5, 9) with { Id = 9 };
+        ShrineOnMap(seen, View(Dot(ShrinePath)), [], AtShrine);
+        for (var i = 0; i < 100; i++) Assert.True(ShrineOnMap(seen, View(body), [Dot(ShrinePath)], FarAway));
+        Assert.True(ShrineOnMap(seen, View(Dot(ShrinePath)), [], AtShrine));
+        Assert.True(ShrineOnMap(seen, View(body), [Dot(ShrinePath)], AtShrine));      // one missed read
+        for (var i = 0; i < 20; i++) ShrineOnMap(seen, View(body), [Dot(ShrinePath)], AtShrine);
+        StaysGone(seen);
+        seen.Clear();
+        Assert.True(ShrineOnMap(seen, View(Dot(ShrinePath)), [], AtShrine));          // another area
+    }
 }

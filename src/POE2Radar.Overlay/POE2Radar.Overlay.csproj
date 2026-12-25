@@ -14,7 +14,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- App version — bump per release and tag the repo to match (vX.Y.Z). UpdateChecker compares this
          to the latest GitHub release/tag so the user is told when they're out of date. -->
-    <Version>0.27.0</Version>
+    <Version>0.27.1</Version>
     <!-- Name shown by Windows (Task Manager, file properties). The exe and the namespaces keep POE2Radar. -->
     <AssemblyTitle>PoE2 Round Radar Plus</AssemblyTitle>
     <Product>PoE2 Round Radar Plus</Product>
@@ -23,6 +23,10 @@
   <!-- Only release.yml passes ReleaseBuild=true: that exe updates itself, a local build never does (Updater.IsRelease). -->
   <ItemGroup Condition="'$(ReleaseBuild)' == 'true'">
     <AssemblyMetadata Include="ReleaseBuild" Value="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="POE2Radar.Tests" />
   </ItemGroup>
 
   <ItemGroup>

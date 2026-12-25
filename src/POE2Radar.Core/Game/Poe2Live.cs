@@ -79,7 +79,7 @@ public sealed partial class Poe2Live
         IReadOnlyList<string>? Mods = null, string? ItemArt = null, bool ItemIdentified = true, string? ItemName = null,
         string IconId = "", bool Done = false, bool Targetable = true, bool Aimed = false)
     {
-        // Targetable (positional): the game lets the player aim at it. Read for monsters only; true when it can't be told.
+        // Targetable (positional): the game lets the player aim at it. Read for monsters and shrines only; true when it can't be told.
         // Aimed (positional): the monster the player is aiming at right now.
         // Done (positional): a fixed mechanic (SeenMemory.Fixed) already played. Those never set Opened / IconComplete: that hides
         // the marker, and this one stays, in gray.
@@ -486,6 +486,7 @@ public sealed partial class Poe2Live
                 if (MonsterReads.FlagTrusted) targetable = flag ?? hasFlag;
                 if (MonsterReads.HealthBroken && flag == true) hpCur = hpMax = 1;
             }
+            else if (!findsOnly && MonsterReads.FlagTrusted && SeenMemory.IsShrine(meta)) targetable = ReadTargetable(entity, out _, out _) ?? true;
             dots.Add(new EntityDot(id, entity, g, wv, cat, meta, hpCur, hpMax,
                 poi, reaction, rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName,
                 iconId, done, targetable, aimed && MonsterReads.FlagTrusted));
@@ -1533,6 +1534,16 @@ public sealed partial class Poe2Live
         if (!float.IsFinite(px) || !float.IsFinite(py)) return false;
         x = ui.Margin + px * sw; y = py * sh; w = sz.X * sw; h = sz.Y * sh;
         return w > 1f && h > 1f;
+    }
+
+    /// <summary>The screen rectangles of the visible interface elements tall enough to be a window. Hundreds of reads: a few times a second. World thread.</summary>
+    public List<(float X, float Y, float W, float H)> TallElements(nint inGameState, float winW, float winH)
+    {
+        var found = new List<(float X, float Y, float W, float H)>(); var controller = _ui.Resolve(inGameState).Controller;
+        foreach (var el in _ui.Candidates(inGameState))
+            if (_reader.TryReadStruct<float>(el + Poe2.UiElement.SizeH, out var tall) && tall >= 600f    // of 1600: one read rules out nearly all of them
+                && TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h, rescale: controller)) found.Add((x, y, w, h));
+        return found;
     }
 
     /// <summary>A UiElement's RelativePos (canvas/parent-relative position) as ONE atomic 8-byte read,
