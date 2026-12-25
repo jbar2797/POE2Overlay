@@ -51,7 +51,7 @@ jobs:
           Compress-Archive -LiteralPath publish/POE2Radar.Overlay.exe,publish/README.md,publish/LICENSE -DestinationPath "POE2Radar-$tag-win-x64.zip" -Force
 
       - name: Create / update GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: POE2Radar-*-win-x64.zip
           generate_release_notes: true
