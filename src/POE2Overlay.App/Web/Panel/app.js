@@ -150,12 +150,12 @@ let noticeShown = '', noticeTimer;
 async function notice() {
   clearTimeout(noticeTimer);
   const v = document.hidden ? null : await get('/api/version').catch(() => null);
-  if (v) { store.version = v; showNotice(v); }
+  if (v) { store.version = v; v.off = ((await get('/api/patch').catch(() => null))?.readings || []).filter(r => r.state === 'wrong').map(r => r.name.toLowerCase()); showNotice(v); }
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(notice, v?.step === 'downloading' ? 400 : v?.step === 'installed' ? 1000 : 30000);
 }
 function showNotice(v) {
-  const key = [v.step, v.percent, v.latest, v.updateAvailable, v.error].join('|');
+  const key = [v.step, v.percent, v.latest, v.updateAvailable, v.error, v.off].join('|');
   if (key === noticeShown) return;
   noticeShown = key;
   const link = (url, text) => h('a', { href: url, target: '_blank', rel: 'noopener' }, text, icon('external'));
@@ -170,6 +170,7 @@ function showNotice(v) {
     h('progress', { max: 100, value: done ? 100 : v.percent, 'aria-label': 'Download' })];
   else if (v.updateAvailable) strip = [h('span', {}, v.error ? `Version ${v.latest} was not installed. ${v.error}` : `Version ${v.latest} is out. Yours is ${v.current}.`),
     v.canInstall && update(v.error ? 'Try again' : 'Update now'), link(v.url, v.canInstall ? "What's new" : 'Download')];
+  else if (v.off?.length) strip = [h('span', {}, `After a game update the overlay can't read: ${v.off.slice(0, 3).join(', ')}${v.off.length > 3 ? ` and ${v.off.length - 3} more` : ''}.`), h('a', { href: '#diagnostics' }, 'See what is off')];
   else if (v.justUpdated) strip = [`The radar was updated to version ${v.current}.`, link(`${v.url}/tag/v${v.current}`, "What's new")];
   $('notice').replaceChildren(...(strip ? [h('div', { class: 'banner', role: 'status' }, strip)] : []));
 }

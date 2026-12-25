@@ -43,6 +43,8 @@ public static class FeatureToggles
 
         new("gpuDrawing", "Draw with the graphics card", "Overlay", s => s.GpuDrawing, (s, v) => s.GpuDrawing = v, "Off, the overlay is drawn the older, slower way. After changing it, open the radar again"),
 
+        new("hideWrongReadings", "Hide what a game update broke", "Overlay", s => s.HideWrongReadings, (s, v) => s.HideWrongReadings = v, "Off, it shows everything it reads, even when it looks wrong"),
+
         // ── Radar ──
         new("showTerrain", "Terrain", "Radar", s => s.ShowTerrain, (s, v) => s.ShowTerrain = v, "Walkable-terrain bitmap"),
         new("showPlayerBlip", "Player blip", "Radar", s => s.ShowPlayerBlip, (s, v) => s.ShowPlayerBlip = v, "Dot marking your own position"),

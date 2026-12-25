@@ -27,7 +27,7 @@ public sealed class PanelWindow : IDisposable
     private const uint WM_SETFOCUS = 0x0007, WM_CLOSE = 0x0010, WM_GETMINMAXINFO = 0x0024, WM_ERASEBKGND = 0x0014,
                        WM_MOVE = 0x0003, WM_DPICHANGED = 0x02E0, WmRunQueued = OverlayNative.WM_APP + 1;
     private const uint WS_OVERLAPPEDWINDOW = 0x00CF0000;
-    private const int SW_RESTORE = 9, SW_SHOWMAXIMIZED = 3;
+    private const int SW_RESTORE = 9, SW_SHOWMAXIMIZED = 3, SW_SHOWMINNOACTIVE = 7;
 
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _created = new();
@@ -38,6 +38,7 @@ public sealed class PanelWindow : IDisposable
     private string? _url;                 // page to show; null = waiting page
     private string _waitingHtml = "";
     private volatile bool _disposed;
+    private readonly bool _minimized;
 
     /// <summary>The user closed the window while <see cref="HideOnClose"/> is false, or pressed Quit.</summary>
     public event Action? QuitRequested;
@@ -52,8 +53,10 @@ public sealed class PanelWindow : IDisposable
 
     private static string BoundsPath => Path.Combine(RadarSettings.ConfigDirectory, "panel_window.json");
 
-    public PanelWindow()
+    /// <param name="minimized">Wait in the taskbar: for a program that started itself again and must not jump over what the player is doing.</param>
+    public PanelWindow(bool minimized = false)
     {
+        _minimized = minimized;
         _thread = new Thread(ThreadMain) { IsBackground = true, Name = "POE2Overlay.Panel" };
         _thread.SetApartmentState(ApartmentState.STA);
         _thread.Start();
@@ -92,6 +95,15 @@ public sealed class PanelWindow : IDisposable
         OverlayNative.SetWindowPos(_hwnd, -2 /* HWND_NOTOPMOST */, 0, 0, 0, 0, keep);
         OverlayNative.SetForegroundWindow(_hwnd);
     });
+
+    /// <summary>Whether the window is on the screen: not hidden, not in the taskbar.</summary>
+    public bool OnScreen => IsWindowVisible(_hwnd) && !IsIconic(_hwnd);
+
+    /// <summary>The radar is running: a window that waited in the taskbar goes where the X puts it, next to the clock.</summary>
+    public void HideIfMinimized() => Post(() => { if (IsIconic(_hwnd)) Hide(); });
+
+    /// <summary>Something to read in a window that waits in the taskbar: its button blinks.</summary>
+    public void CallAttention() => Post(() => { if (IsIconic(_hwnd)) FlashWindow(_hwnd, true); });
 
     private void Hide()
     {
@@ -151,7 +163,7 @@ public sealed class PanelWindow : IDisposable
         SetDwm(20, 1);                                          // dark caption buttons
         SetDwm(35, ColorTranslator.ToWin32(Background));        // caption
         SetDwm(36, ColorTranslator.ToWin32(Color.FromArgb(0xED, 0xE8, 0xDC)));   // caption text
-        ShowWindow(_hwnd, maximized ? SW_SHOWMAXIMIZED : OverlayNative.SW_SHOW);
+        ShowWindow(_hwnd, _minimized ? SW_SHOWMINNOACTIVE : maximized ? SW_SHOWMAXIMIZED : OverlayNative.SW_SHOW);
     }
 
     private void SetDwm(int attr, int value) { try { _ = DwmSetWindowAttribute(_hwnd, attr, ref value, 4); } catch (DllNotFoundException) { } }
@@ -326,6 +338,7 @@ public sealed class PanelWindow : IDisposable
     [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out OverlayNative.RECT r);
+    [DllImport("user32.dll")] private static extern bool FlashWindow(nint hwnd, bool invert);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(nint hwnd, ref WINDOWPLACEMENT wp);
     [DllImport("user32.dll")] private static extern nint MonitorFromRect(ref OverlayNative.RECT r, uint flags);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);

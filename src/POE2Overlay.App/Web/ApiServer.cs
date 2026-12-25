@@ -40,6 +40,7 @@ namespace POE2Overlay.App.Web;
 ///   GET  /api/landmark-patterns   — user tile-path patterns surfaced as landmarks (pattern/label/enabled)
 ///   POST /api/landmark-patterns   — add/update/remove a landmark pattern; loopback-Host-gated
 ///   GET  /api/diag/status         — current session log path (redacted) + size
+///   GET  /api/patch               — what still reads right in this version of the game, what moved and what is off
 ///   POST /api/diag/note           — {text}: append a "=== NOTE: …" marker to the session log; loopback-gated
 ///   POST /api/diag/report         — {text}: write a problem report (Diagnostics/BugReport.cs) under reports\; loopback-gated
 ///   GET  /api/diag/export         — zip of logs + reports + radar_settings/display_rules + system-info
@@ -82,6 +83,9 @@ public sealed class ApiServer : IDisposable
 
     /// <summary>Writes a problem report with the player's note and gives its folder.</summary>
     public Func<string, Task<string>>? Report { get; set; }
+
+    /// <summary>What still reads right after a game patch (RadarApp.Patch.cs).</summary>
+    public Func<object>? Patch { get; set; }
 
     /// <summary>Price check and regex (/tools-api/): set once the radar has them.</summary>
     public Tools.ToolsHub? Tools { get; set; }
@@ -177,6 +181,10 @@ public sealed class ApiServer : IDisposable
 
             case "/api/diag/status":
                 Write(ctx, 200, JsonSerializer.Serialize(DiagStatus(), Json));
+                break;
+
+            case "/api/patch":
+                Write(ctx, 200, JsonSerializer.Serialize(Patch?.Invoke() ?? new { state = "good" }, Json));
                 break;
 
             case "/api/diag/note":

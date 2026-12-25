@@ -58,7 +58,8 @@ POE2Overlay updates when you open it. If a new version comes out while you play,
 - **It doesn't find the game:** run it as administrator.
 - **No control panel window:** open <http://localhost:7777> in your browser.
 - **Your antivirus complains:** the app reads the game's memory, which some antivirus programs flag.
-- **Nothing works after a game patch:** patches can break the overlay until a new version is out.
+- **Something is missing after a game update:** the overlay finds many things again by itself. What it can't read stays off until its next version, and it tells you so once in the game. The list is under *Diagnostics*, *After a game update*. If it hides something that works, turn off *Hide what a game update broke* there.
+- **The game closed or restarted:** leave the overlay open. It waits in the taskbar and starts again with the game.
 
 ## Report a problem
 

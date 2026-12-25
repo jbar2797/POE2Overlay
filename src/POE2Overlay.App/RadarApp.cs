@@ -4,6 +4,7 @@ using NumVec2 = System.Numerics.Vector2;
 using POE2Overlay.Core;
 using POE2Overlay.Core.Game;
 using POE2Overlay.App.Config;
+using POE2Overlay.App.Diagnostics;
 using POE2Overlay.App.Native;
 using POE2Overlay.App.Navigation;
 using POE2Overlay.App.Web;
@@ -184,7 +185,7 @@ public sealed partial class RadarApp : IDisposable
     private volatile float _atlasZoom = 0.85f;
     private readonly Updater _updater;
     private readonly bool _justUpdated;                    // this run is the first of a version the radar installed itself
-    private static readonly TimeSpan UpdateEvery = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan UpdateEvery = TimeSpan.FromMinutes(30), UpdateEverySoon = TimeSpan.FromMinutes(5), UpdateStep = TimeSpan.FromSeconds(30);
     // Atlas projection is derived live from the game window height (UIscale = winH/1600 × live zoom) in
     // AtlasProjection — resolution-correct, no calibration. (The 1080p reference: scale = (1080/1600)×0.85
     // ≈ 0.574 at max zoom-out, offset 0.)
@@ -321,24 +322,26 @@ public sealed partial class RadarApp : IDisposable
     private readonly Tools.ToolsHub? _tools;   // price check (F2) and regex menu (F6)
     private readonly PanelWindow? _panel;   // the control panel's own window; null = open the dashboard in the browser
 
-    public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, PanelWindow? panel = null, Updater? updater = null, bool justUpdated = false)
+    public RadarApp(ProcessHandle process, MemoryReader reader, GameFinder finder, PanelWindow? panel = null, Updater? updater = null, bool justUpdated = false)
     {
         _steps = new(part => ShowToast($"{part} stopped working. The rest of the radar goes on.", 8000), timings: _worldTimes);
         _panel = panel; _updater = updater ?? Updater.ForThisProgram(); _justUpdated = justUpdated;
         _ = Task.Run(GameIcons.Preload);
         _process = process;
         _reader = reader;
+        _finder = finder; _gameBuild = process.Build;
+        var layout = _layout = finder.Layout; var gameStateSlot = finder.Slot;
         _settings = RadarSettings.Load();
         Console.WriteLine($"Settings: {RadarSettings.FilePath}");
         Console.WriteLine($"Entity names: {EntityNameResolver.Shared.Count} mappings; zones: {ZoneGuide.Shared.Count}");
-        _live = new Poe2Live(reader, gameStateSlot);
+        _live = new Poe2Live(reader, gameStateSlot, layout);
         // Independent reader stacks for the render + API threads (see the field declarations): each owns
         // its own MemoryReader/Poe2Live so the world walk, the render-frame reads, and the API tile scan
         // never share the non-thread-safe per-instance buffers/caches. All read the one shared handle.
         _readerRender = new MemoryReader(process);
-        _liveRender = new Poe2Live(_readerRender, gameStateSlot);
+        _liveRender = new Poe2Live(_readerRender, gameStateSlot, layout);
         _readerApi = new MemoryReader(process);
-        _liveApi = new Poe2Live(_readerApi, gameStateSlot);
+        _liveApi = new Poe2Live(_readerApi, gameStateSlot, layout);
         UiLayout.Locate(reader);   // a scan of the game's code: here, so that no loop has to wait for it
         _atlas = new Poe2Atlas(reader, _live.Ui);
         _runeforge = new Poe2Runeforge(reader, _live.Ui);   // world-thread reader stack
@@ -725,13 +728,13 @@ public sealed partial class RadarApp : IDisposable
                              () => HideoutCatalog.Json(n => _priceBook.TryByName(n)?.Exalted, _priceBook.Format), StartUpdate);
         try
         {
-            _tools = new Tools.ToolsHub(_settings, new MemoryReader(process), gameStateSlot, () => _priceBook.League, ShowToast, game: () => _gameHwnd);
+            _tools = new Tools.ToolsHub(_settings, new MemoryReader(process), gameStateSlot, layout, () => _priceBook.League, ShowToast, game: () => _gameHwnd);
             _tools.Scout.Notice = _window.Notify; _tools.Scout.OpenPanel = OpenPanelAt; _window.OnNoticeClick = () => OpenPanelAt("market");
             _tradeGems.Sent = _tools.Trade.CountOther; _tradeGems.SiteBlocked = () => _tools.Trade.Blocked;
             _api.Tools = _tools;
         }
         catch (Exception ex) { Console.Error.WriteLine($"Price check and regex menu disabled: {ex.Message}"); }
-        _api.Report = note => SaveReport(note, fromPanel: true);
+        _api.Report = note => SaveReport(note, fromPanel: true); _api.Patch = PatchJson;
         try
         {
             _api.Start();
@@ -780,7 +783,8 @@ public sealed partial class RadarApp : IDisposable
                 told = v.Version;
                 ShowToast($"Version {v.Version} is out. Press F3 to update.", 10000);
             }
-            await Task.Delay(UpdateEvery);
+            // After a patch the fix may be out any minute, and that something is wrong is only found out while waiting here.
+            for (var waited = TimeSpan.Zero; waited < (_watch.AnyWrong ? UpdateEverySoon : UpdateEvery) && !_shutdown; waited += UpdateStep) await Task.Delay(UpdateStep);
         }
     }
 
@@ -824,7 +828,8 @@ public sealed partial class RadarApp : IDisposable
                 if (_gameHwnd == 0) _gameHwnd = OverlayNative.FindWindowForProcess(_process.ProcessId);
                 if (_gameHwnd != 0) { _window.TrackGameWindow(_gameHwnd); _uiMargin = UiLayout.Read(_readerRender, _window.Width, _window.Height).Margin; Diagnostics.RadarLog.NoteGameWindow(_window.Width, _window.Height, (int)_uiMargin); }
                 if (!_window.PumpMessages()) break;
-                Tick();
+                WatchGame();
+                SafeTick();
 
                 // Effective render FPS over a rolling ~500 ms window (actual loop iterations/sec, after
                 // pacing) — exposed via /state so we can verify we're truly hitting FpsCap, not just asking.
@@ -891,8 +896,16 @@ public sealed partial class RadarApp : IDisposable
                 inGame = _live.TryResolve(out inGameState, out areaInstance, out localPlayer);
                 if (inGame) WorldTick(inGameState, areaInstance, localPlayer);
                 else PublishEmptyWorld();
+                WatchCharacter(inGame);
+                _worldFailures = 0;
             }
-            catch (Exception ex) { Console.Error.WriteLine($"World tick error: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                // The map on screen is the last one that worked: a moment of it is fine, more is a map that stands still and looks right.
+                if (++_worldFailures is 1 or StepGuard.BrokenAfter || _worldFailures % 2000 == 0) Console.Error.WriteLine($"World pass failed ({_worldFailures} in a row): {ex}");
+                if (_worldFailures >= StepGuard.BrokenAfter) PublishEmptyWorld();
+                if (_worldFailures == StepGuard.BrokenAfter) ShowToast("The map stopped working. Press F4 to save a problem report.", 10_000);
+            }
             _worldMs = (float)sw.Elapsed.TotalMilliseconds;
             if (inGame)
             {
@@ -905,6 +918,19 @@ public sealed partial class RadarApp : IDisposable
             }
             FillReport(inGame, inGameState, areaInstance, localPlayer);
             Thread.Sleep(Math.Max(1, budgetMs - (int)sw.ElapsedMilliseconds));
+        }
+    }
+
+    private int _worldFailures, _frameFailures;
+
+    /// <summary>A frame that can't fail the program: whatever the game's memory holds, the worst that may happen is a frame that isn't drawn.</summary>
+    private void SafeTick()
+    {
+        try { Tick(); _frameFailures = 0; }
+        catch (Exception ex)
+        {
+            if (++_frameFailures is 1 or 60 || _frameFailures % 2000 == 0) Console.Error.WriteLine($"A frame failed ({_frameFailures} in a row): {ex}");
+            if (_frameFailures >= 60) Thread.Sleep(100);     // it is not going to work: don't spend the processor on it
         }
     }
 
@@ -968,7 +994,7 @@ public sealed partial class RadarApp : IDisposable
             // Player name reads a StdWString (allocates a string) — read it only when the local-player
             // pointer changes (i.e. once per session), not every render frame.
             if (localPlayer != _charNameFor) { _charNameFor = localPlayer; _charName = _liveRender.PlayerName(localPlayer); Diagnostics.RadarLog.AddCharacterName(_charName); }
-            _cameraMatrix = _liveRender.CameraMatrix(inGameState);
+            _cameraMatrix = Off(Reading.Camera) || Off(Reading.Position) ? null : _liveRender.CameraMatrix(inGameState);
             ReadVitals(localPlayer);
 
             // Refresh each HP-bar mob's live position + HP from the world tick's spec (which captured the
@@ -1139,7 +1165,7 @@ public sealed partial class RadarApp : IDisposable
             UiMargin: _uiMargin,
             PlayerGrid: player,
             PlayerWorld: playerWorld,
-            Map: screen == GameScreen.None ? map : map with { IsVisible = false },   // the game leaves its map "visible" under a screen
+            Map: screen == GameScreen.None && !Off(Reading.Position) ? map : map with { IsVisible = false },   // the game leaves its map "visible" under a screen
             Screen: screen,
             Entities: entities,
             Landmarks: landmarks,
@@ -1302,8 +1328,9 @@ public sealed partial class RadarApp : IDisposable
         UpdateTerrain(areaInstance, areaCode);
         _steps.Run("Terrain changes", () => RefreshTerrainIfChanged(areaInstance, areaCode));
         _entities = _worldTimes.Run("Entities", () => _live.Entities(areaInstance, localPlayer));
+        _steps.Run("Patch check", () => CheckReadings(inGameState, areaInstance, localPlayer));
+        if (Off(Reading.Entities) || Off(Reading.Position)) _entities.Clear();
         MonsterParts.Merge(_entities);
-        WarnIfMonsterReadsBroke();
         // Drop the local player's own entity — it lives in the AwakeEntities map like any
         // other Player, but the dedicated center blip already represents "you" (gated by
         // ShowPlayerBlip). Without this, a Player-category dot renders at map-center even with
@@ -1370,7 +1397,7 @@ public sealed partial class RadarApp : IDisposable
         // the per-render-frame path then only re-reads position/HP for this small set. Returns a fresh
         // immutable list so the render thread can read it lock-free off the published snapshot.
         var hpSpecs = new List<HpBarSpec>();
-        _steps.Run("Health bars", () => hpSpecs = BuildHpSpecs());
+        if (!Off(Reading.Life)) _steps.Run("Health bars", () => hpSpecs = BuildHpSpecs());
 
         if (_live.ControllerMode(inGameState) is var controller && controller != _controllerMode)
         {
@@ -1383,39 +1410,42 @@ public sealed partial class RadarApp : IDisposable
         _priceBook.Unit = Pricing.PriceBook.NormalizeUnit(_settings.HoverPrice.PriceUnit);   // display unit for every chip
         _tradeGems.Enabled = _settings.Monoliths.TradeGemPrices;   // off → queue drains, nothing new is requested
         var itemLabels = new List<ItemLabelSpec>();
-        _steps.Run("Ground prices", () => itemLabels = BuildItemLabels());
+        if (!Off(Reading.Items)) _steps.Run("Ground prices", () => itemLabels = BuildItemLabels());
 
         // Atlas F10 route — ReadNodes is cheap when the atlas is closed (it gates on the atlas
         // panel's visible bit before any whole-tree scan), so this is safe each world tick. Publishes
         // its own _atlasRender bundle.
-        _steps.Run("Atlas", () => UpdateAtlas(inGameState), () => { _atlasRender = AtlasRender.Closed; _builtAtlasOnce = false; _lastAtlasSig = 0; });
+        RunWindow("Atlas", Reading.Atlas, () => UpdateAtlas(inGameState), () => { _atlasRender = AtlasRender.Closed; _builtAtlasOnce = false; _lastAtlasSig = 0; });
 
         // Rune-crafting reward prices — cheap when the panel is closed (the fingerprint walk bails at the
         // visible-gate step). Publishes its own _runeRender bundle.
-        _steps.Run("Runeforge prices", () => UpdateRuneforge(inGameState), () => _runeRender = RuneRender.Closed);
-        _steps.Run("Ritual guide", () => UpdateRitualRewards(inGameState), () => _ritualRender = RitualRender.Closed);
+        RunWindow("Runeforge prices", Reading.Runeforge, () => UpdateRuneforge(inGameState), () => _runeRender = RuneRender.Closed);
+        RunWindow("Ritual guide", Reading.Ritual, () => UpdateRitualRewards(inGameState), () => _ritualRender = RitualRender.Closed);
 
         // Currency Exchange (Kalguur market) order book — cheap when the panel is closed (the reader returns
         // Book.Closed without resolving). Publishes its own _exchangeRender bundle.
-        _steps.Run("Currency Exchange", () => UpdateCurrencyExchange(inGameState), () => _exchangeRender = ExchangeRender.Closed);
-        _steps.Run("Temple guide", () => UpdateTemple(inGameState), () => _templeView = null);
+        RunWindow("Currency Exchange", Reading.Exchange, () => UpdateCurrencyExchange(inGameState), () => _exchangeRender = ExchangeRender.Closed);
+        RunWindow("Temple guide", Reading.Temple, () => UpdateTemple(inGameState), () => _templeView = null);
 
         // Loot-tag value chips — throttled, invisible-subtree-pruned UI scan; matches tag text → price.
         // Publishes its own _lootTags bundle (render thread re-reads each tag's live rect).
-        _steps.Run("Loot prices", () => UpdateLootTags(inGameState), () => _lootTags = LootTagRender.Empty);
+        RunWindow("Loot prices", Reading.Interface, () => UpdateLootTags(inGameState), () => _lootTags = LootTagRender.Empty);
 
         // Hover price — the item under the cursor in an item UI (inventory/stash/vendor), priced + published
         // as a spec the render thread anchors beside the game tooltip (its rect re-read live).
-        _steps.Run("Item prices", () => UpdateHoverPrice(inGameState), () => { _hoverPrice = null; _hoveredItem = null; });
-        _steps.Run("Game windows", () => UpdateGameWindows(inGameState), () => _gameWindows = []);
+        RunWindow("Item prices", Reading.Items, () => UpdateHoverPrice(inGameState), () => { _hoverPrice = null; _hoveredItem = null; });
+        RunWindow("Game windows", Reading.Interface, () => UpdateGameWindows(inGameState), () => _gameWindows = []);
 
         // Runeshape monolith rewards — resolve each in-world monolith device + price its offered rewards
         // (area-wide, before the panel is opened). Publishes its own _monoRender bundle.
-        _steps.Run("Monoliths", () => UpdateMonoliths(areaInstance, areaLevel, areaHash), () => _monoRender = MonolithRender.Empty);
+        // What they offer depends on the level of the area: without it there would be wrong rewards on the map.
+        if (Off(Reading.AreaLevel)) _monoRender = MonolithRender.Empty;
+        else RunWindow("Monoliths", Reading.Expedition, () => UpdateMonoliths(areaInstance, areaLevel, areaHash), () => _monoRender = MonolithRender.Empty);
         _steps.Run("Essences", () => UpdateEssences(areaInstance, areaHash), () => _essRender = EssenceRender.Empty);
         // Grand Expedition route planner — only does work in an area with an ExpeditionDetonator; recomputes the
         // plan only when its inputs change. Publishes its own _expPlanRender bundle.
-        _steps.Run("Expedition planner", () => UpdateExpeditionPlanner(inGameState, areaHash, areaCode, player, areaLevel), () => { _expPlanRender = ExpPlanRender.Empty; _expPlanInputs = null; });
+        if (Off(Reading.AreaLevel) || Off(Reading.Expedition)) { _expPlanRender = ExpPlanRender.Empty; _expPlanInputs = null; }
+        else _steps.Run("Expedition planner", () => UpdateExpeditionPlanner(inGameState, areaHash, areaCode, player, areaLevel), () => { _expPlanRender = ExpPlanRender.Empty; _expPlanInputs = null; });
 
 
         // Rebuild the unified navigation-target list (tiles + entity POIs) for this tick.
@@ -1468,19 +1498,6 @@ public sealed partial class RadarApp : IDisposable
         var before = last is { } w ? $"; the last one: {(DateTime.Now - _areaSince).TotalMinutes:0.0} min, world pass {w.Average:0.0} ms (worst {w.Worst:0}), frame {frame?.Average ?? 0:0.0} ms (worst {frame?.Worst ?? 0:0}), {late?.Times ?? 0} late frames" : "";
         _worldTimes.Clear(); _frameTimes.Clear(); _areaSince = DateTime.Now;
         Console.WriteLine($"[area] {areaName} ({areaCode}), level {areaLevel}{before}");
-    }
-
-    private bool _toldMonsterReads;
-
-    /// <summary>Says it once when a game patch moved what tells a living enemy from the rest, instead of leaving a map that looks fine and isn't.</summary>
-    private void WarnIfMonsterReadsBroke()
-    {
-        var reads = _live.MonsterReads;
-        if (_toldMonsterReads || !(reads.FlagBroken || reads.HealthBroken)) return;
-        _toldMonsterReads = true;
-        Console.Error.WriteLine($"[monsters] readings moved, probably a game patch: health {(reads.HealthBroken ? "WRONG (Poe2.Life)" : "ok")}, "
-            + $"targetable flag {(reads.FlagBroken ? "WRONG (Poe2.Targetable)" : "ok")}. Showing every monster until the offsets are updated.");
-        ShowToast("The game changed: enemy dots may be wrong until the radar is updated.", 12000);
     }
 
     /// <summary>Life, mana and Energy Shield for the API and the panel; an unreadable tick keeps the last values.</summary>

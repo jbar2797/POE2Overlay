@@ -15,6 +15,10 @@ namespace POE2Overlay.Core.Game;
 /// </summary>
 public static class Poe2
 {
+    /// <summary>The versions of the game this table was checked against (<see cref="ProcessHandle.Build"/>, printed by Research <c>--patch-check</c>). Only to
+    /// say so in the panel and in the reports: the overlay checks every reading in any version. Steam, Epic and the standalone game are different builds.</summary>
+    public static readonly string[] CheckedBuilds = ["6B2C9CCA-5406000"];
+
     /// <summary>Tile→world = 250, tile→grid = 23 ⇒ world/grid ratio ≈ 10.8696. ✓</summary>
     public const float WorldToGridRatio = 250f / 23f;
 

@@ -2,6 +2,19 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## 0.31.0 (2026-12-25)
+
+### Added
+
+- **Ready for game updates.** When a patch changes the game, the overlay checks that everything it reads still makes sense. What only moved, it finds again by itself. What it can't read, it leaves out instead of showing it wrong, and tells you once what is off. *Diagnostics* in the control panel has the full list.
+- **It follows the game.** When the game closes, for an update or anything else, the overlay waits for it and starts again on its own. Before, you had to open it again.
+- While something is broken it looks for a new version of the overlay every few minutes.
+
+### Changed
+
+- The start page now tells the login screen from a game update that the overlay can't read yet.
+- One error no longer closes the overlay or leaves an old map standing still on the screen.
+
 ## 0.30.0 (2026-12-24)
 
 ### Added

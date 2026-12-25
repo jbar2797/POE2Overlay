@@ -63,6 +63,9 @@ var reader = new MemoryReader(process);
 if (HasFlag(args, "--aob"))
     return RunAobScan(process, reader);
 
+if (HasFlag(args, "--patch-check"))
+    return PatchCheck.Run(process, reader, HasFlag(args, "--simulate"));
+
 if (HasFlag(args, "--verify-fields"))
     return POE2Overlay.Research.RecoveryVerify.Run(process, reader);
 

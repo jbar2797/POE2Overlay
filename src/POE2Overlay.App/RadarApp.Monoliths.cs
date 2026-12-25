@@ -29,12 +29,13 @@ public sealed partial class RadarApp
 
         if (_monoIdentArea != areaHash) { _monoIdentArea = areaHash; _monoIdent.Clear(); }
         var markers = new List<MonolithMarker>();
-        var ids = new List<uint>();
+        var ids = new List<uint>(); int silent = 0, resolved = 0;
         foreach (var e in _entities)
         {
             if (e.Metadata.IndexOf("Expedition2Encounter", StringComparison.OrdinalIgnoreCase) < 0) continue;
             var m = _live.ReadMonolith(e.Address);
-            if (!m.Resolved) continue;
+            if (!m.Resolved) { if (NumVec2.Distance(e.Grid, _worldPlayer) < 80f) silent++; continue; }
+            resolved++;
             if (cfg.HideCollected && m.Collected) continue;
 
             var offers = _monoCatalog.Offers(m.AnchorIdx, m.AnchorPos, m.HoleCount, m.IsUnique, areaLevel);
@@ -69,6 +70,8 @@ public sealed partial class RadarApp
         var top = Enumerable.Range(0, markers.Count).OrderByDescending(i => markers[i].BestEx).Take(MonoPanelMax).ToHashSet();
         for (var i = 0; i < markers.Count; i++)
             markers[i] = markers[i] with { IdentColor = top.Contains(i) ? MonolithIdentColor(ids[i]) : 0xFFFFFFFFu };
+        // A far one may not have been sent yet. One next to the player that says nothing, and none that does, is a patch.
+        if (resolved + silent > 0) _watch.Observe(Reading.Expedition, resolved > 0, Environment.TickCount64, $"{resolved} answer, {silent} near ones don't");
         _monoRender = new MonolithRender(areaHash, markers);
     }
 

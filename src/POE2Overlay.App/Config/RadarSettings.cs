@@ -15,6 +15,8 @@ public sealed class RadarSettings
     public bool AutoUpdate { get; set; } = true;
     /// <summary>The graphics card draws and shows the overlay by itself (Overlay/OverlaySurface.cs). Off = the older way, slower, for a PC where nothing shows. Read at the start.</summary>
     public bool GpuDrawing { get; set; } = true;
+    /// <summary>Leave out what a game patch broke until the next version, instead of showing it wrong (RadarApp.Patch.cs).</summary>
+    public bool HideWrongReadings { get; set; } = true;
     /// <summary>The key that saves a problem report (Diagnostics/BugReport.cs). F4; 0 = off.</summary>
     public int ReportHotkey { get; set; } = 0x73;
 
