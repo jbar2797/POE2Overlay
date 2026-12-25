@@ -62,7 +62,8 @@ public static class GameIcons
         ("TownPortal", "Portal"), ("AreaTransition", "Entrance"), ("QuestChests", "QuestObject"), ("QuestObjects", "QuestObject"),
         ("ReforgingBench", "CraftingBenchIcon"), ("TransmutationBench", "CraftingBenchIcon"), ("MapDevice", "MapDevice"),
         ("Shrine", "ShrineActive"), ("LeagueRitual", "RitualRune"), ("RitualRune", "RitualRune"), ("Breach", "Breach"), ("BrequelInitiator", "Breach"),
-        ("EinharQuestMarker", "QuestObject"), ("Monsters/NPC/", "NPC"), ("Essence", "Essence"), ("MiscellaneousObjects/Monolith", "Essence"), ("Abyss", "AbyssPitActive"),
+        ("EinharQuestMarker", "QuestObject"), ("Monsters/NPC/", "NPC"), ("Essence", "Essence"), ("MiscellaneousObjects/Monolith", "Essence"),
+        ("Chests/Abyss", "AbyssChestActive"), ("Abyss/Chests/", "AbyssChestActive"), ("Abyss", "AbyssPitActive"),      // the chests of the Abyssal Depths have no icon of their own
     };
     // Terrain tiles: free-form names, so only the words that say what the place is.
     private static readonly (string Term, string Icon)[] TileTerms =

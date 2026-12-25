@@ -90,7 +90,7 @@ public sealed class DisplayRules
     /// </summary>
     public DisplayRule? Resolve(Poe2Live.EntityDot e)
     {
-        if (e.IsUnkillable || SeenMemory.IsShrineEffect(e.Metadata) || (e.IconComplete && SeenMemory.IsShrine(e.Metadata))) return null;
+        if (e.IsUnkillable || SeenMemory.IsShrineEffect(e.Metadata) || SeenMemory.IsSpentShrine(e)) return null;
         var snap = _snapshot;
         foreach (var c in snap)
             if (c.Matches(in e)) return e.Opened && e.Category == Poe2Live.EntityCategory.Chest && c.Rule is { Hide: false, Chest: not "Opened" } ? null : c.Rule;

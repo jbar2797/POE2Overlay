@@ -13,7 +13,7 @@ export const PAGES = [
         { path: 'showTerrain', name: 'Terrain', help: 'Paints the ground you can walk on, even where you have not been yet.' },
         { path: 'gameIcons', name: 'Game icons', help: "Uses Path of Exile 2's own art. When off, the shapes from Icons and rules are used." },
         { path: 'mapOpacity', ...num(0.2, 1, 0.05, '×'), name: 'Map strength', help: 'Lower lets you see more of the game through the map.' },
-        { path: 'mapClearCenter', name: 'See-through around me', help: 'The terrain fades out around your character, where the fight is.' },
+        { path: 'mapClearCenter', name: 'See-through around me', help: 'The color of the ground fades out around your character, where the fight is. The walls stay.' },
         { path: 'hideMapOnScreens', name: 'Close under game screens', help: 'No map while the inventory, a vendor, the exchange or the pause menu is open.' },
         { path: 'gameIconScale', ...num(0.5, 2.5, 0.05, '×'), name: 'Game icon size' },
         { path: 'showIconLabels', name: 'Names next to the icons', help: "Each rule's text, such as Waypoint or Strongbox." },
@@ -27,7 +27,7 @@ export const PAGES = [
       ] },
       { title: 'Terrain color', rows: [
         { path: 'terrain.interiorColor', opacity: 'terrain.interiorOpacity', kind: 'tint', name: 'Ground' },
-        { path: 'terrain.edgeColor', opacity: 'terrain.edgeOpacity', kind: 'tint', name: 'Walls', help: 'The outline of rooms and corridors.' },
+        { path: 'terrain.edgeColor', opacity: 'terrain.edgeOpacity', kind: 'tint', name: 'Walls', help: "The outline of rooms and corridors. It lies exactly over the game's own and has the same color, so the two look like one line." },
       ] },
       { title: 'When and how it draws', rows: [
         { path: 'alwaysShowOverlay', name: 'Show while the game is in the background', help: 'Handy to see the result while you change things here.' },

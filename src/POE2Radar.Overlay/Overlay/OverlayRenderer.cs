@@ -39,7 +39,7 @@ public sealed class OverlayRenderer : IDisposable
     private readonly List<(Vortice.RawRectF Rect, string Action)> _legendRowRects = new();
 
     private readonly OverlayWindow _window;
-    private TerrainBitmap? _terrain;
+    private TerrainLayer? _terrain;
     private AtlasIconCache? _atlasIcons;   // #5: decoded atlas content-icon bitmaps (lazy per render target)
 
     // Per-icon-name geometry, built lazily from the SVG IconLibrary and cached for the renderer's
@@ -1461,25 +1461,14 @@ public sealed class OverlayRenderer : IDisposable
         _mapAlpha = ctx.MapOpacity;
         var pits = SeenMemory.PitsUnderCoffers(ctx.Entities, ctx.Remembered ?? []);
 
-        // Terrain bitmap, projected via the same affine grid→screen transform.
+        // Everything on the map is moved by the height of the ground under it, like the game does, so ours falls on the game's.
+        _heights = ctx.Terrain; _playerLift = ctx.Terrain?.Lift(player) ?? 0f;
         if (ctx.ShowTerrain && ctx.Terrain is { } t)
         {
-            _terrain ??= new TerrainBitmap(rt);
-            var ci = ParseColor(ctx.TerrainStyle.InteriorColor, ctx.TerrainStyle.InteriorOpacity);
-            var ce = ParseColor(ctx.TerrainStyle.EdgeColor, ctx.TerrainStyle.EdgeOpacity);
-            var terrainStyle = new TerrainBitmap.TerrainStyle(
-                ToByte(ci.B), ToByte(ci.G), ToByte(ci.R), ToByte(ci.A),
-                ToByte(ce.B), ToByte(ce.G), ToByte(ce.R), ToByte(ce.A));
-            _terrain.EnsureBuiltRaw(t.Walkable, t.Width, t.Height, ctx.AreaHash, inTransition: false, terrainStyle);
-            if (_terrain.Bitmap is not null)
-            {
-                var p00 = Project(new NumVec2(0, 0), player, center, scale);
-                var p10 = Project(new NumVec2(t.Width, 0), player, center, scale);
-                var p01 = Project(new NumVec2(0, t.Height), player, center, scale);
-                var ex = (p10 - p00) / t.Width;
-                var ey = (p01 - p00) / t.Height;
-                _terrain.Draw(new Matrix3x2(ex.X, ex.Y, ey.X, ey.Y, p00.X, p00.Y), player, ctx.MapClearCenter ? ctx.WindowHeight * 0.42f / MathF.Max(0.01f, ex.Length()) : 0f, ctx.MapOpacity);
-            }
+            _terrain ??= new TerrainLayer(rt);
+            var wall = ParseColor(ctx.TerrainStyle.EdgeColor, ctx.TerrainStyle.EdgeOpacity);
+            var look = new TerrainLayer.Look(ParseColor(ctx.TerrainStyle.InteriorColor, ctx.TerrainStyle.InteriorOpacity), wall, 1.8f * _pen!.S);
+            _terrain.Draw(t, look, player + new NumVec2(_playerLift), center, new NumVec2(ctx.WindowWidth, ctx.WindowHeight), scale, ctx.MapClearCenter ? ctx.WindowHeight * 0.42f : 0f, ctx.MapOpacity);
         }
 
         // Draw-only guidance routes: one full smoothed A* polyline per selected landmark, each in its
@@ -1884,9 +1873,13 @@ public sealed class OverlayRenderer : IDisposable
 
     private static Color4 WithAlpha(Color4 c, float a) => new(c.R, c.G, c.B, a);
 
-    private static NumVec2 Project(NumVec2 cell, NumVec2 player, NumVec2 center, float scale)
+    private Poe2Live.TerrainData? _heights;          // of the map being drawn
+    private float _playerLift;
+
+    /// <summary>Grid to the large map, with the height of the ground at both ends.</summary>
+    private NumVec2 Project(NumVec2 cell, NumVec2 player, NumVec2 center, float scale)
     {
-        var d = cell - player;
+        var d = cell - player + new NumVec2((_heights?.Lift(cell) ?? 0f) - _playerLift);
         var md = MapProjection.GridDeltaToMapDelta(new GameVec2 { X = d.X, Y = d.Y }, scale);
         return new NumVec2(center.X + md.X, center.Y + md.Y);
     }

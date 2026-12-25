@@ -125,7 +125,9 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   cost of each offer, deferred ones, hourglass on), `RitualPlanner.cs` is the rule (pure logic), `RadarApp.UpdateRitualRewards` prices and plans,
   `Overlay/RitualGuide.cs` writes the text. Probes with the window open: Research `--ritual-shop` (what we read), `--ritual-cost N` (finds the cost field again
   from one known cost), `--ritual-watch --out dir` (records every change).
-- `Overlay/TerrainBitmap.cs` — bakes the walkable grid into a bitmap, rebuilt per area.
+- `Overlay/TerrainLayer.cs` — the outline and the wash of the ground on the large map, painted on a sheet larger than the window that moves with the player. The outline must fall on the
+  game's own (3 to 4 px wide at 1440p, about #9898CC: ours has the same color, so they read as one line), so it needs the height of the ground: `Core/Game/GroundHeight.cs` (tile height + sub-tile data, 8 turns; ✓ live 2026-12-24) and `Core/Pathfinding/MapOutline.cs` (where
+  the line goes), both worked out in `Poe2Live.Terrain`. Every marker goes through `OverlayRenderer.Project`, which adds the height. Two outlines on the map after a patch = check with Research `--terrain-heights`.
 - `Web/ApiServer.cs` — read-only HTTP API on `localhost:7777` (`/state`, `/entities`, `/landmarks`,
   `/api/icons` — the icon library for the dashboard's SVG-preview shape pickers).
 - `Overlay/PanelWindow.cs` — the control panel's window: raw Win32 + WebView2 (Core only, no WinForms/WPF) on its own
@@ -142,7 +144,9 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   tables; the ratio is "bought : sold" and the stock is in what each listing gives. Amounts and ratios only, 5 rows a side.
 - How far the game knows (✓ live 2026-12-24, Research `--play-watch`): awake entities to ~210 grid cells, asleep ones to ~290, nothing beyond, and an empty list when a map loads. Enemies
   and mechanics can't be marked earlier than that; no tile gives an Abyss away. `--play-watch --out dir` records screens, order books and entities while playing.
-- Shrines: `SeenMemory.WatchShrines` decides that one was used (icon, aim flag, gone next to the player, its effect on the player) and keeps it off the map for the area. Not confirmed live yet.
+- Abyssal Depths: the pit they open from keeps its unfinished icon; `SeenMemory.WatchDepths` marks it finished when the ladder next to it (`AbyssSubAreaTransition`, there from the start but hidden) can be aimed at. From the game's .ot files, not confirmed live yet.
+- Shepherd of the Pit (`Cocoons2Abyss` + `Cocoons2Abyss_legs_inherit*`, also the Infested Cadaver) is two monsters in the game's data, body and legs, each with its own health multiplier: two health bars over it are right.
+- Shrines: a used one keeps the active icon and only loses the aim flag, asleep too (✓ live 2026-12-24): `SeenMemory.IsSpentShrine`, never drawn. `SeenMemory.WatchShrines` also decides that one was used (icon, aim flag, gone next to the player, its effect on the player) and keeps it off the map for the area.
 - Price check and regex menu (`priceCheck.*`, `regexMenu.*`): `Tools/ToolsHub.cs` ties it all, `Tools/ToolWindows.cs` has the WebView2 pop-ups over the game (own thread), `Tools/TradeSite.cs`
   the trade site with its limits (every request passes the 36-per-5-minutes gate: more earns a 10-minute block). `Core/Game/Poe2Live.Item.cs` reads the whole item and `ItemText.cs` writes it like the game's
   Ctrl+Alt+C, from `poe2_items.json` (after a patch: `python tools/item-data/regenerate.py`). The screens in `Web/Tools` are BUILT from https://github.com/ThePoyer/poe2-round-radar

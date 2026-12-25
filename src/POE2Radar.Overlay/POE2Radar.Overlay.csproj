@@ -14,7 +14,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- App version — bump per release and tag the repo to match (vX.Y.Z). UpdateChecker compares this
          to the latest GitHub release/tag so the user is told when they're out of date. -->
-    <Version>0.28.2</Version>
+    <Version>0.28.4</Version>
     <!-- Name shown by Windows (Task Manager, file properties). The exe and the namespaces keep POE2Radar. -->
     <AssemblyTitle>PoE2 Round Radar Plus</AssemblyTitle>
     <Product>PoE2 Round Radar Plus</Product>
