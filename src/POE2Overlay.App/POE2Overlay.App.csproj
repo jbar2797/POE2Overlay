@@ -34,7 +34,7 @@
     <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
     <PackageReference Include="Vortice.DirectComposition" Version="3.9.0" />
     <!-- Control-panel window (Overlay/PanelWindow.cs). Core only: no WinForms/WPF, the runtime ships with Windows 11. -->
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <!-- WIC bindings (Vortice.WIC namespace) ship inside Vortice.Direct2D1 — no separate package. -->
   </ItemGroup>
 
