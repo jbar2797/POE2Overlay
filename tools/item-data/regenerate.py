@@ -1,13 +1,13 @@
 """Item tables of the price check, from the community RePoE export (repoe-fork.github.io/poe2). Run after a content patch:
     python tools/item-data/regenerate.py [folder with the .min.json files already downloaded]
-Writes src/POE2Radar.Core/Game/poe2_items.json (bases and mods, see ItemTables.cs) and poe2_mod_stats.json (mod -> stat ids)."""
+Writes src/POE2Overlay.Core/Game/poe2_items.json (bases and mods, see ItemTables.cs) and poe2_mod_stats.json (mod -> stat ids)."""
 import json, os, re, sys, urllib.request
 
-HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "..", "..", "src", "POE2Radar.Core", "Game")
+HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "..", "..", "src", "POE2Overlay.Core", "Game")
 
 def load(name):
     if len(sys.argv) > 1: return json.load(open(os.path.join(sys.argv[1], name + ".min.json"), encoding="utf-8"))
-    req = urllib.request.Request(f"https://repoe-fork.github.io/poe2/{name}.min.json", headers={"User-Agent": "POE2Radar"})
+    req = urllib.request.Request(f"https://repoe-fork.github.io/poe2/{name}.min.json", headers={"User-Agent": "POE2Overlay"})
     return json.load(urllib.request.urlopen(req, timeout=60))
 
 # RePoE's class -> the "Item Class" line of the game's own item text. A class left out keeps RePoE's name.

@@ -2,6 +2,13 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## 0.29.0 (2026-12-24)
+
+### Changed
+
+- **New name: POE2Overlay.** The program is now `POE2Overlay.exe`. Versions up to 0.28.1 can't update to this one by themselves: download it once, and copy your `config` folder next to it to keep your settings.
+- A new README and a [guide](https://github.com/jbar2797/POE2Overlay/blob/main/docs/GUIDE.md) in plain words.
+
 ## 0.28.4 (2026-12-24)
 
 ### Fixed

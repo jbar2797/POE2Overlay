@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/POE2Overlay.Core/POE2Overlay.Core.csproj" />
+    <Project Path="src/POE2Overlay.App/POE2Overlay.App.csproj" />
+    <Project Path="src/POE2Overlay.Research/POE2Overlay.Research.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/POE2Overlay.Tests/POE2Overlay.Tests.csproj" />
+  </Folder>
+</Solution>

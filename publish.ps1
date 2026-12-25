@@ -1,25 +1,23 @@
-# Builds a self-contained, single-file Windows x64 release of the overlay and zips it.
-# Usage:  ./publish.ps1            (version defaults to 'dev')
-#         ./publish.ps1 v0.1.0
-param([string]$Version = "dev")
+# Builds the single-file Windows x64 program and zips it. The release workflow uses it too.
+# Usage:  ./publish.ps1            (zip named 'dev')
+#         ./publish.ps1 v0.29.0
+# -Release marks the build as an official one, which updates itself. Only the workflow passes it.
+param([string]$Version = "dev", [switch]$Release)
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 
-dotnet publish "$root/src/POE2Radar.Overlay/POE2Radar.Overlay.csproj" `
+dotnet publish "$root/src/POE2Overlay.App/POE2Overlay.App.csproj" `
     -c Release -r win-x64 --self-contained true `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:EnableCompressionInSingleFile=true `
     -p:DebugType=none -p:DebugSymbols=false `
     -p:Deterministic=true -p:ContinuousIntegrationBuild=true `
+    -p:ReleaseBuild=$($Release.IsPresent.ToString().ToLowerInvariant()) `
     -o "$root/publish"
+if ($LASTEXITCODE -ne 0) { throw "The build failed." }
 
-# Belt-and-suspenders: never ship .pdb (they embed the build path / dev username).
-Remove-Item "$root/publish/*.pdb" -Force -ErrorAction SilentlyContinue
-
-Copy-Item "$root/README.md", "$root/LICENSE" "$root/publish/" -Force
-$zip = "$root/POE2Radar-$Version-win-x64.zip"
-$releaseFiles = @('POE2Radar.Overlay.exe', 'README.md', 'LICENSE') | ForEach-Object { Join-Path "$root/publish" $_ }
-Compress-Archive -LiteralPath $releaseFiles -DestinationPath $zip -Force
+$zip = "$root/POE2Overlay-$Version-win-x64.zip"
+Compress-Archive -LiteralPath "$root/publish/POE2Overlay.exe", "$root/README.md", "$root/LICENSE" -DestinationPath $zip -Force
 Write-Host "Built: $zip"
