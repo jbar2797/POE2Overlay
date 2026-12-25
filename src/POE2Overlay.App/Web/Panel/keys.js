@@ -30,4 +30,4 @@ export const sameCombo = (a, b) => a.vk === b.vk && !!a.ctrl === !!b.ctrl && !!a
 /** What the overlay's fixed keys do (codes come from /api/features). */
 export const BUILTIN = { 0x74: 'Route to the nearest landmark', 0x76: 'Clear the routes', 0x78: 'Exit the radar',
   0x79: 'Set the start and end of a route on the Atlas', 0x72: 'Open this panel' };
-export const builtinName = b => BUILTIN[b.vk] || (/price unit/.test(b.label) ? 'Change the price currency' : /price check/.test(b.label) ? 'Price of the item under the mouse' : /regex menu/.test(b.label) ? 'Menu of saved stash searches' : b.label);
+export const builtinName = b => BUILTIN[b.vk] || (/price unit/.test(b.label) ? 'Change the price currency' : /price check/.test(b.label) ? 'Price of the item under the mouse' : /problem report/.test(b.label) ? 'Save a problem report' : /regex menu/.test(b.label) ? 'Menu of saved stash searches' : b.label);

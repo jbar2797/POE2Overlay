@@ -12,7 +12,7 @@ namespace POE2Overlay.App.Diagnostics;
 /// redacted (<see cref="Redact"/>), flushed per line, capped at <see cref="MaxSessionBytes"/>, and only the
 /// last <see cref="KeepSessions"/> session logs are kept. The console output itself is unchanged.
 /// Also hooks unhandled / unobserved-task exceptions so crashes land in the log with a stack trace.
-/// Notes, JSON snapshots and the zip export (/api/diag/*) are built here too. Read-side only — this
+/// Notes and the zip export (/api/diag/*) are built here too; the reports are in <see cref="BugReport"/>. Read-side only — this
 /// never touches the game process.
 /// </summary>
 internal static class RadarLog
@@ -23,7 +23,6 @@ internal static class RadarLog
 
     public static string BaseDir { get; } = AppContext.BaseDirectory;
     public static string LogDir { get; } = Path.Combine(BaseDir, "logs");
-    public static string SnapshotDir { get; } = Path.Combine(LogDir, "snapshots");
     public static string ExportDir { get; } = Path.Combine(BaseDir, "exports");
     private static string ConfigDir => Path.Combine(BaseDir, "config");
 
@@ -51,7 +50,7 @@ internal static class RadarLog
             Directory.CreateDirectory(LogDir);
             SessionStem = $"radar-{DateTime.Now:yyyyMMdd-HHmmss}";
             var path = Path.Combine(LogDir, SessionStem + ".log");
-            PruneOldSessions(KeepSessions - 1);   // leave room for this one
+            PruneFiles(LogDir, "radar-*.log", KeepSessions - 1);   // leave room for this one
             var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
             _file = new StreamWriter(fs, new UTF8Encoding(false)) { AutoFlush = true };
             SessionPath = path;
@@ -125,19 +124,24 @@ internal static class RadarLog
         WriteRaw("NOTE", "=== NOTE: " + text);
     }
 
-    /// <summary>Write a (redacted) JSON snapshot next to the session log; returns its path.</summary>
-    public static string WriteSnapshot(string json)
+    /// <summary>The end of this session's log, whole lines.</summary>
+    public static string Tail(int bytes)
     {
-        Directory.CreateDirectory(SnapshotDir);
-        var stem = string.IsNullOrEmpty(SessionStem) ? "radar" : SessionStem;
-        var path = Path.Combine(SnapshotDir, $"{stem}-snap-{DateTime.Now:HHmmss-fff}.json");
-        File.WriteAllText(path, Redact(json), new UTF8Encoding(false));
-        WriteRaw("NOTE", $"=== SNAPSHOT: {Redact(path)} ({new FileInfo(path).Length / 1024.0:F1} KB)");
-        return path;
+        if (SessionPath.Length == 0) return "";
+        try
+        {
+            using var fs = new FileStream(SessionPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var cut = fs.Length > bytes;
+            if (cut) fs.Seek(-bytes, SeekOrigin.End);
+            using var r = new StreamReader(fs, Encoding.UTF8);
+            if (cut) r.ReadLine();
+            return r.ReadToEnd();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"<could not read the log: {ex.Message}>"; }
     }
 
     /// <summary>
-    /// Build the bug-report zip (kept session logs + snapshots + radar_settings.json + display_rules.json +
+    /// Build the bug-report zip (kept session logs + the texts of the reports + radar_settings.json + display_rules.json +
     /// system-info.txt, everything redacted), save a copy under exports\ and return (path, bytes).
     /// </summary>
     public static (string Path, string FileName, byte[] Bytes) Export()
@@ -152,9 +156,7 @@ internal static class RadarLog
                 if (Directory.Exists(LogDir))
                     foreach (var f in Directory.GetFiles(LogDir, "radar-*.log").OrderBy(f => f))
                         AddText(zip, "logs/" + Path.GetFileName(f), f);
-                if (Directory.Exists(SnapshotDir))
-                    foreach (var f in Directory.GetFiles(SnapshotDir, "*.json").OrderBy(f => f))
-                        AddText(zip, "logs/snapshots/" + Path.GetFileName(f), f);
+                foreach (var (entry, f) in BugReport.Texts()) AddText(zip, "reports/" + entry, f);
                 foreach (var cfg in new[] { "radar_settings.json", "display_rules.json" })
                 {
                     var f = Path.Combine(ConfigDir, cfg);
@@ -206,7 +208,7 @@ internal static class RadarLog
 
     private static string SafeEnv(Func<string> f) { try { return f() ?? ""; } catch { return ""; } }
 
-    /// <summary>Register the local character name so it is redacted from the log, snapshots and exports.</summary>
+    /// <summary>Register the local character name so it is redacted from the log, reports and exports.</summary>
     public static void AddCharacterName(string? name)
     {
         name = name?.Trim();
@@ -225,7 +227,7 @@ internal static class RadarLog
         if (UserProfile.Length > 3)
         {
             s = s.Replace(UserProfile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
-            // JSON-escaped form (C:\\Users\\name) as it appears inside serialized snapshots/configs.
+            // JSON-escaped form (C:\\Users\\name) as it appears inside reports and configs.
             s = s.Replace(UserProfile.Replace("\\", "\\\\"), "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
         }
         s = Email.Replace(s, "<email>");
@@ -309,21 +311,6 @@ internal static class RadarLog
             WriteLocked("INFO", "Session end.");
             try { _file.Flush(); _file.Dispose(); } catch { }
             _file = null;
-        }
-    }
-
-    private static void PruneOldSessions(int keep)
-    {
-        PruneFiles(LogDir, "radar-*.log", keep);
-        // Drop snapshots whose session log no longer exists.
-        if (!Directory.Exists(SnapshotDir)) return;
-        var kept = Directory.GetFiles(LogDir, "radar-*.log").Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (!string.IsNullOrEmpty(SessionStem)) kept.Add(SessionStem);
-        foreach (var f in Directory.GetFiles(SnapshotDir, "*.json"))
-        {
-            var name = Path.GetFileName(f);
-            var i = name.IndexOf("-snap-", StringComparison.Ordinal);
-            if (i <= 0 || !kept.Contains(name[..i])) TryDelete(f);
         }
     }
 

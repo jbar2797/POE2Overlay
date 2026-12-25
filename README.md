@@ -53,6 +53,7 @@ Press **F3** in game to open the control panel. Turn anything on or off, change 
 | --- | --- |
 | **F2** | Price check the item under your mouse |
 | **F3** | Open the control panel |
+| **F4** | Save a report when something looks wrong |
 | **F5** / **F7** | Route to the nearest point of interest / clear routes |
 | **F6** | Search patterns for your stash and vendors |
 | **F9** | Close POE2Overlay |

@@ -16,7 +16,7 @@ namespace POE2Overlay.App;
 /// live); the heavier entity/terrain walk runs at ~30 Hz. Projection scale/offset are tweakable live
 /// via hotkeys for calibration.
 /// </summary>
-public sealed class RadarApp : IDisposable
+public sealed partial class RadarApp : IDisposable
 {
     private const int WorldHz = 30;
 
@@ -323,7 +323,7 @@ public sealed class RadarApp : IDisposable
 
     public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, PanelWindow? panel = null, Updater? updater = null, bool justUpdated = false)
     {
-        _steps = new(part => ShowToast($"{part} stopped working. The rest of the radar goes on.", 8000));
+        _steps = new(part => ShowToast($"{part} stopped working. The rest of the radar goes on.", 8000), timings: _worldTimes);
         _panel = panel; _updater = updater ?? Updater.ForThisProgram(); _justUpdated = justUpdated;
         _process = process;
         _reader = reader;
@@ -720,7 +720,7 @@ public sealed class RadarApp : IDisposable
         Console.WriteLine($"Hidden entities: {_hidden.Count} pattern(s); display rules: {_displayRules.Count}; known mods: {_modCatalog.Count}");
         _api = new ApiServer(() => _state, _settings, GetNavSelection, ToggleNavTarget, ClearNavSelection,
                              _hidden, _displayRules, _landmarkStore, CurrentTilePaths, () => _modCatalog.All, PricesJson, AtlasJson, SetAtlasSelection,
-                             SetAtlasHighlight, VersionJson, DiagHealthJson, _settings.ApiPort, AtlasHideoutsJson,
+                             SetAtlasHighlight, VersionJson, _settings.ApiPort, AtlasHideoutsJson,
                              () => HideoutCatalog.Json(n => _priceBook.TryByName(n)?.Exalted, _priceBook.Format), StartUpdate);
         try
         {
@@ -730,6 +730,7 @@ public sealed class RadarApp : IDisposable
             _api.Tools = _tools;
         }
         catch (Exception ex) { Console.Error.WriteLine($"Price check and regex menu disabled: {ex.Message}"); }
+        _api.Report = note => SaveReport(note, fromPanel: true);
         try
         {
             _api.Start();
@@ -742,7 +743,7 @@ public sealed class RadarApp : IDisposable
             _panel?.ShowWaiting("The panel did not open", $"Port {_settings.ApiPort} is in use by another program. The radar works in the game, but there is no settings screen until the port is free.");
         }
         if (_panel != null) _panel.HideOnClose = true;   // from here on the X only hides it; F3 / tray bring it back
-        Console.WriteLine("Hotkeys: F2=price check  F3=control panel  F5=add nearest path target  F6=regex menu  F7=clear path targets  "
+        Console.WriteLine("Hotkeys: F2=price check  F3=control panel  F4=problem report  F5=add nearest path target  F6=regex menu  F7=clear path targets  "
                           + "F9=quit  F11=cycle price unit");
         Console.WriteLine("         F10 (Atlas open) = inspect hovered tile (dumps map name + code + content"
                           + " to console for web-UI filters) and set route START->END (3rd press resets)");
@@ -801,37 +802,6 @@ public sealed class RadarApp : IDisposable
         {
             current = Updater.Current, latest = _updater.Latest, updateAvailable = v != null, url = v?.Url ?? Updater.ReleasesPage,
             canInstall = _updater.CanInstall, step = _updater.State.ToString().ToLowerInvariant(), percent = _updater.Percent, error = _updater.Error, justUpdated = _justUpdated,
-        };
-    }
-
-    /// <summary>API (/api/diag/snapshot): cheap attach/offset health — only already-published fields and
-    /// counters (no extra memory walks), so a tester's snapshot can't perturb the tick loops.</summary>
-    private object DiagHealthJson()
-    {
-        var s = _state;
-        var ar = _atlasRender;
-        return new
-        {
-            process = new
-            {
-                name = _process.ProcessName, pid = _process.ProcessId,
-                moduleBase = $"0x{_process.MainModuleBase:X}", moduleSize = $"0x{_process.MainModuleSize:X}",
-            },
-            gameWindowFound = _gameHwnd != 0,
-            window = new { width = _window.Width, height = _window.Height },
-            gameStateResolved = _inGameStateForApi != 0,
-            areaInstanceResolved = _lastAreaInstance != 0,
-            inGame = s.InGame,
-            areaCode = s.AreaCode,
-            areaName = ZoneGuide.Shared.FriendlyName(s.AreaCode),
-            areaLevel = s.AreaLevel,
-            entityCount = s.Entities.Count,
-            landmarkCount = s.Landmarks.Count,
-            mapVisible = s.MapVisible,
-            atlasOpen = ar.Open,
-            atlasGraphNodes = _atlas.GraphNodeCount,
-            atlasGraphVersion = _atlas.GraphVersion,
-            worldMs = s.WorldMs, renderMs = s.RenderMs, fps = s.Fps,
         };
     }
 
@@ -899,6 +869,10 @@ public sealed class RadarApp : IDisposable
         finally { timeEndPeriod(1); }
     }
 
+    private const string WholePass = "(whole pass)", WholeFrame = "(whole frame)", LateFrame = "(late by, over 1 frame)";
+    private const float SlowPassMs = 60f;
+    private long _nextSlowLog;
+
     /// <summary>The background world loop (~<see cref="WorldHz"/> Hz, adaptive): resolve the chain on its
     /// own reader stack and run <see cref="WorldTick"/>, then sleep the remainder of the frame budget. All
     /// heavy reads live here so the render thread is never blocked. Never throws out (a read failure mid
@@ -910,15 +884,27 @@ public sealed class RadarApp : IDisposable
         while (!_shutdown)
         {
             sw.Restart();
+            var inGame = false; nint inGameState = 0, areaInstance = 0, localPlayer = 0;
+            var reads = _reader.ReadCount;
+            _worldTimes.NewPass();
             try
             {
-                if (_live.TryResolve(out var inGameState, out var areaInstance, out var localPlayer))
-                    WorldTick(inGameState, areaInstance, localPlayer);
-                else
-                    PublishEmptyWorld();
+                inGame = _live.TryResolve(out inGameState, out areaInstance, out localPlayer);
+                if (inGame) WorldTick(inGameState, areaInstance, localPlayer);
+                else PublishEmptyWorld();
             }
             catch (Exception ex) { Console.Error.WriteLine($"World tick error: {ex.Message}"); }
             _worldMs = (float)sw.Elapsed.TotalMilliseconds;
+            if (inGame)
+            {
+                if (_worldMs > SlowPassMs && Environment.TickCount64 >= _nextSlowLog)
+                {
+                    _nextSlowLog = Environment.TickCount64 + 10_000;
+                    Console.WriteLine($"[slow] a world pass took {_worldMs:0} ms: {_worldTimes.Slowest(4)}");
+                }
+                _worldTimes.Add(WholePass, _worldMs); _worldTimes.Add("(memory reads, not ms)", _reader.ReadCount - reads);
+            }
+            FillReport(inGame, inGameState, areaInstance, localPlayer);
             Thread.Sleep(Math.Max(1, budgetMs - (int)sw.ElapsedMilliseconds));
         }
     }
@@ -2499,7 +2485,9 @@ public sealed class RadarApp : IDisposable
         var hasContent = ctx.Active && (!ctx.OverlayHidden || ctx.Toast != null);
         if (hasContent || _overlayHadContent)
         {
+            var drawing = System.Diagnostics.Stopwatch.GetTimestamp();
             _renderer.Render(ctx);
+            if (inGame && hasContent) _frameTimes.Add("Drawing and showing", System.Diagnostics.Stopwatch.GetElapsedTime(drawing).TotalMilliseconds);
             _overlayHadContent = hasContent;
         }
 
@@ -2509,6 +2497,8 @@ public sealed class RadarApp : IDisposable
         // PoE2 isn't foreground, even if "always show overlay" is keeping it drawn).
         UpdateClickThrough(realActive);
         _renderMs = (float)System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        if (inGame && hasContent) _frameTimes.Add(WholeFrame, _renderMs);
+        FillReport(ctx, realActive);
     }
 
     /// <summary>
@@ -2531,6 +2521,7 @@ public sealed class RadarApp : IDisposable
         var areaHash = _live.AreaHash(areaInstance);
         var areaLevel = _live.AreaLevel(areaInstance);
         var areaCode = _live.AreaCode(areaInstance);
+        if (areaInstance != _loggedArea) { _loggedArea = areaInstance; LogNewArea(_live.AreaName(areaInstance), areaCode, areaLevel); }
         var player = _live.PlayerGrid(localPlayer) ?? NumVec2.Zero;
         _worldPlayer = player;   // for off-thread replans (EnqueueReplan)
 
@@ -2540,9 +2531,9 @@ public sealed class RadarApp : IDisposable
         // heal benefited monster bars; with split readers, _live must heal independently. Result discarded.
         _ = _live.PlayerVitals(localPlayer);
         _charLevel = _live.PlayerLevel(localPlayer);   // changes ~never; 30 Hz is plenty
-        _terrain ??= _live.Terrain(areaInstance);
-        RefreshTerrainIfChanged(areaInstance, areaCode);
-        _entities = _live.Entities(areaInstance, localPlayer);
+        _terrain ??= _worldTimes.Run("Terrain", () => _live.Terrain(areaInstance));
+        _steps.Run("Terrain changes", () => RefreshTerrainIfChanged(areaInstance, areaCode));
+        _entities = _worldTimes.Run("Entities", () => _live.Entities(areaInstance, localPlayer));
         WarnIfMonsterReadsBroke();
         // Drop the local player's own entity — it lives in the AwakeEntities map like any
         // other Player, but the dedicated center blip already represents "you" (gated by
@@ -2560,7 +2551,7 @@ public sealed class RadarApp : IDisposable
         _steps.Run("Monster mods", () => _modCatalog.Observe(_entities));
         var nowTicks = System.Diagnostics.Stopwatch.GetTimestamp();
         if (!_settings.RememberFinds && !_settings.ShowMonsters) _asleep = Array.Empty<Poe2Live.EntityDot>();
-        else if (nowTicks >= _asleepAt) { _asleep = _live.SleepingFinds(areaInstance); _asleepAt = nowTicks + System.Diagnostics.Stopwatch.Frequency / 3; }
+        else if (nowTicks >= _asleepAt) { _asleep = _worldTimes.Run("Entities asleep", () => _live.SleepingFinds(areaInstance)); _asleepAt = nowTicks + System.Diagnostics.Stopwatch.Frequency / 3; }
         _remembered = _seen.Update(_entities, _asleep, player, _settings.RememberRareUnique, _settings.RememberFinds);
         // If the user edited the custom landmark patterns, drop the cached per-area scan so it
         // rebuilds with the new patterns this tick (otherwise it only refreshes on zone change).
@@ -2604,7 +2595,7 @@ public sealed class RadarApp : IDisposable
         // league when no manual override is set. Cached per area in Poe2Live; SetDetectedLeague no-ops
         // unless it changed (and triggers a re-fetch only while auto-detecting).
         _priceBook.SetDetectedLeague(_live.LeagueName(areaInstance));
-        _landmarks = _live.Landmarks(areaInstance); // cached per area in Poe2Live
+        _landmarks = _worldTimes.Run("Landmarks", () => _live.Landmarks(areaInstance)); // cached per area in Poe2Live
 
         // Decide which mobs get an HP bar + their style ONCE here (rule resolve + colour parse) —
         // the per-render-frame path then only re-reads position/HP for this small set. Returns a fresh
@@ -2695,6 +2686,19 @@ public sealed class RadarApp : IDisposable
         _world = new WorldSnapshot(true, areaHash, areaLevel, areaCode, _charLevel,
             _entities, _landmarks, _terrain, hpSpecs, itemLabels, _selectedPaths, _legend, _selectedSnapshot,
             _remembered);
+    }
+
+    private nint _loggedArea;
+    private volatile string _areaName = "";          // as the game shows it
+
+    /// <summary>One line when the player enters an area, with how the last one went.</summary>
+    private void LogNewArea(string areaName, string areaCode, int areaLevel)
+    {
+        _areaName = areaName;
+        var last = _worldTimes[WholePass]; var frame = _frameTimes[WholeFrame]; var late = _frameTimes[LateFrame];
+        var before = last is { } w ? $"; the last one: {(DateTime.Now - _areaSince).TotalMinutes:0.0} min, world pass {w.Average:0.0} ms (worst {w.Worst:0}), frame {frame?.Average ?? 0:0.0} ms (worst {frame?.Worst ?? 0:0}), {late?.Times ?? 0} late frames" : "";
+        _worldTimes.Clear(); _frameTimes.Clear(); _areaSince = DateTime.Now;
+        Console.WriteLine($"[area] {areaName} ({areaCode}), level {areaLevel}{before}");
     }
 
     private bool _toldMonsterReads;
@@ -3001,6 +3005,7 @@ public sealed class RadarApp : IDisposable
         }
 
         HandleToolKeys();
+        HandleReportKey();
 
         // F5 adds the nearest not-yet-selected landmark to the path selection; F7 clears it.
         // Both debounced.

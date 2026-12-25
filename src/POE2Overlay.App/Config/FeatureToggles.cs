@@ -178,6 +178,7 @@ public static class FeatureToggles
         };
         var unit = s.HoverPrice?.UnitHotkey ?? 0;
         if (unit > 0) list.Add((unit, $"{VkName(unit)} · price unit"));
+        if (s.ReportHotkey > 0) list.Add((s.ReportHotkey, $"{VkName(s.ReportHotkey)} · problem report"));
         if (s.PriceCheck is { Enabled: true, Hotkey: > 0 } pc) list.Add((pc.Hotkey, $"{VkName(pc.Hotkey)} · price check"));
         if (s.RegexMenu is { Enabled: true, Hotkey: > 0 } rx) list.Add((rx.Hotkey, $"{VkName(rx.Hotkey)} · regex menu"));
         return list.OrderBy(k => k.Item1).ToList();

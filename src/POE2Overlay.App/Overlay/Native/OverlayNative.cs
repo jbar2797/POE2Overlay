@@ -337,4 +337,36 @@ internal static partial class OverlayNative
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(nint hWnd);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool BitBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, uint operation);
+
+    /// <summary>What is on that part of the screen right now, the overlay included: rows from the top, four bytes per pixel (blue, green, red, unused).
+    /// Null when Windows doesn't give it.</summary>
+    public static byte[]? CaptureScreen(int left, int top, int width, int height)
+    {
+        if (width <= 0 || height <= 0) return null;
+        nint screen = GetDC(0), memory = 0, bitmap = 0, before = 0;
+        try
+        {
+            memory = CreateCompatibleDC(screen);
+            var info = new BITMAPINFO { bmiHeader = new BITMAPINFOHEADER { biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(), biWidth = width, biHeight = -height, biPlanes = 1, biBitCount = 32, biCompression = BI_RGB } };
+            bitmap = CreateDIBSection(memory, ref info, DIB_RGB_COLORS, out var bits, 0, 0);
+            if (memory == 0 || bitmap == 0) return null;
+            before = SelectObject(memory, bitmap);
+            const uint copy = 0x00CC0020, withLayered = 0x40000000;
+            if (!BitBlt(memory, 0, 0, width, height, screen, left, top, copy | withLayered)) return null;
+            GdiFlush();
+            var pixels = new byte[width * height * 4];
+            Marshal.Copy(bits, pixels, 0, pixels.Length);
+            return pixels;
+        }
+        finally
+        {
+            if (before != 0) SelectObject(memory, before);
+            if (bitmap != 0) DeleteObject(bitmap);
+            if (memory != 0) DeleteDC(memory);
+            ReleaseDC(0, screen);
+        }
+    }
 }

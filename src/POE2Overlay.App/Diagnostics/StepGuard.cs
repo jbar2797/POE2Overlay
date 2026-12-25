@@ -3,9 +3,9 @@ namespace POE2Overlay.App.Diagnostics;
 /// <summary>
 /// Runs the parts of a pass so that one that fails doesn't take the others with it: the world pass publishes the map at its very end, so an error in,
 /// say, the Ritual prices used to leave every dot frozen where it was. Logs the first failure of a part and then one line a minute.
-/// One instance per thread.
+/// One instance per thread. Every part's time goes to <see cref="Timings"/>.
 /// </summary>
-public sealed class StepGuard(Action<string>? broken = null, Func<long>? clock = null)
+public sealed class StepGuard(Action<string>? broken = null, Func<long>? clock = null, Timings? timings = null)
 {
     /// <summary>Failures in a row before the user is told (about two seconds of world passes). Reads often fail once while an area loads.</summary>
     public const int BrokenAfter = 60;
@@ -21,6 +21,7 @@ public sealed class StepGuard(Action<string>? broken = null, Func<long>? clock =
     /// <param name="reset">Clears what the part shows, so that a failing part leaves nothing old on screen.</param>
     public void Run(string part, Action work, Action? reset = null)
     {
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             work();
@@ -45,5 +46,6 @@ public sealed class StepGuard(Action<string>? broken = null, Func<long>? clock =
             f.Told = true;
             broken?.Invoke(part);
         }
+        finally { timings?.Add(part, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds); }
     }
 }

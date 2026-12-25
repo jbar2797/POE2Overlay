@@ -171,10 +171,14 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   (`RadarSettings.ToggleHotkeys`, polled in `RadarApp.HandleToggleHotkeys`). **Register every new bool
   setting there** (or add it to `NotFeatures` if it's a one-shot/debug flag); unregistered ones are logged at startup.
   One-shot actions (e.g. `expeditionPlanner.replan`) register with `IsAction: true` — bindable like a toggle, fire `Set(true)`.
+- **A problem the player reports: look in `publish/reports/` first** (next to the exe; the last folder is the newest, 20 are kept). F4 in the game (`reportHotkey`) or the panel's Diagnostics page saves one:
+  `summary.txt` (read this one first: area, speed of every part, and for each thing near the player what the map did with it, by which rule, and what the game says), `report.json` (everything, asleep entities,
+  raw states, components, open windows, settings and rules), `log.txt` and `screen.png`. `RadarApp.Report.cs` fills it from each loop, `OverlayRenderer.Explain` tells why a marker is there or not: **a new reason to
+  skip a marker in `DrawMap` needs its `Say(..)`**. `Diagnostics/BugReport.cs` writes it. The picture can show names and chat, so it never goes into the exported zip.
 - `Diagnostics/RadarLog.cs` — tees Console.Out/Error into `logs\radar-<session>.log` (timestamp + thread
-  tag, redacted, 20 MB cap, last 10 sessions) + crash hooks; notes/snapshots/zip export behind
-  `/api/diag/{status,note,snapshot,export}` (dashboard Diagnostics tab). Redacts profile path, user/machine
-  name, character name, e-mails.
+  tag, redacted, 20 MB cap, last 10 sessions) + crash hooks; notes and the zip export (`/api/diag/{status,note,report,export}`). Redacts profile path, user/machine
+  name, character name, e-mails. An `[area]` line per area tells how fast the last one ran; a `[slow]` line names the parts of a world pass over 60 ms.
+- `Diagnostics/Timings.cs` — time per part, average and worst, for the area and the last half minute. `StepGuard.Run` feeds it: new work in the world loop is timed by being a step.
 
 **Research** (`src/POE2Overlay.Research/Program.cs`) — **post-patch recovery starts here**:
 `--recover [--deep]` (relaxed AOB + structural GameState validation, then brute-forces
@@ -218,7 +222,7 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   2026-09-05 league patch shifted it and killed the scan outright. Match `48 39 2D ?? ?? ?? ?? 0F 85`
   only; that leaves ~3 candidate slots which `Bootstrap` disambiguates by validating the chain.
 - AreaInstance: AreaInfo `+0x98` (→ WorldAreas row: Code `+0x00`, Name `+0x08`, both raw UTF-16
-  pointers), AreaLevel `+0xBC`, AreaHash `+0x114`, AwakeEntities std::map `+0x6F0` / Sleeping `+0x700`,
+  pointers), AreaLevel `+0xD0` (✓ live 2026-12-24), AreaHash `+0x114`, AwakeEntities std::map `+0x6F0` / Sleeping `+0x700`,
   TerrainStruct `+0x8D0` (inline, not a pointer; walkable `+0xD0`, BytesPerRow `+0x130`).
   The entity-map/player/terrain/ServerData block shifted +0x10 in the 2026-09-05 league patch, but the
   **header moved the other way (-0x08)** — do not assume one uniform shift. `+0xA0` still holds a valid
