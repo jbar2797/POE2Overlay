@@ -17,7 +17,7 @@ public sealed class IconSheet
 
     public IconSheet(string file)
     {
-        _file = file;
+        _file = file; _pixels = new(Unpack);
         using var s = new StreamReader(Resource(".txt"));
         Names = s.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         _index = Names.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.OrdinalIgnoreCase);
@@ -26,6 +26,33 @@ public sealed class IconSheet
     public bool Has(string? name) => !string.IsNullOrEmpty(name) && _index.ContainsKey(name);
     public int CellOf(string name) => _index.GetValueOrDefault(name, -1);
     public Stream Open() => Resource(".png");
+
+    /// <summary>The unpacked picture, premultiplied BGRA; null when it can't be read (shapes are drawn instead). Unpacking takes a while: it is done
+    /// once, ahead of the first frame (<see cref="GameIcons.Preload"/>).</summary>
+    public (byte[] Bgra, int Stride)? Pixels => _pixels.Value;
+    private readonly Lazy<(byte[], int)?> _pixels;
+
+    private (byte[], int)? Unpack()
+    {
+        try
+        {
+            using var factory = new IWICImagingFactory();
+            using var s = Open();
+            using var decoder = factory.CreateDecoderFromStream(s, DecodeOptions.CacheOnLoad);
+            using var frame = decoder.GetFrame(0);
+            using var conv = factory.CreateFormatConverter();
+            conv.Initialize(frame, Vortice.WIC.PixelFormat.Format32bppPBGRA);
+            conv.GetSize(out var w, out var h);
+            var stride = (int)w * 4;
+            var buf = new byte[stride * (int)h];
+            var pin = GCHandle.Alloc(buf, GCHandleType.Pinned);
+            try { conv.CopyPixels(new RectI(0, 0, (int)w, (int)h), (uint)stride, (uint)buf.Length, pin.AddrOfPinnedObject()); }
+            finally { pin.Free(); }
+            return (buf, stride);
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"Game icons failed to load (drawing shapes instead): {ex.Message}"); return null; }
+    }
+
     private Stream Resource(string ext) => typeof(IconSheet).Assembly.GetManifestResourceStream($"gameicons/{_file}{ext}")!;
 }
 
@@ -53,6 +80,9 @@ public static class GameIcons
 
     /// <summary>The PNG sheet (also served to the panel's icon picker).</summary>
     public static Stream OpenSheet() => Map.Open();
+
+    /// <summary>Unpacks the pictures, so that the first frame that needs one doesn't have to wait for it.</summary>
+    public static void Preload() => _ = (Map.Pixels, Temple.Pixels, AtlasIconCache.Count);
 
     // First hit wins, so the specific term comes before the general one.
     private static readonly (string Term, string Icon)[] Terms =
@@ -136,9 +166,6 @@ public static class GameIcons
 public sealed class GameIconCache(IconSheet art) : IDisposable
 {
     private readonly Dictionary<(string, int, bool), ID2D1Bitmap?> _bitmaps = new();
-    private byte[]? _sheet;      // premultiplied BGRA
-    private int _stride;
-    private bool _failed;
 
     public unsafe ID2D1Bitmap? Get(ID2D1RenderTarget rt, string name, int size, bool gray = false)
     {
@@ -146,9 +173,9 @@ public sealed class GameIconCache(IconSheet art) : IDisposable
         if (_bitmaps.TryGetValue((name, size, gray), out var hit)) return hit;
         ID2D1Bitmap? bmp = null;
         var cell = art.CellOf(name);
-        if (cell >= 0 && Sheet() is { } sheet)
+        if (cell >= 0 && art.Pixels is var (sheet, stride))
         {
-            var px = Resample(sheet, _stride, cell % GameIcons.Columns * GameIcons.Cell, cell / GameIcons.Columns * GameIcons.Cell, size);
+            var px = Resample(sheet, stride, cell % GameIcons.Columns * GameIcons.Cell, cell / GameIcons.Columns * GameIcons.Cell, size);
             if (gray) Gray(px);
             fixed (byte* p = px)
                 bmp = rt.CreateBitmap(new SizeI(size, size), (nint)p, (uint)(size * 4),
@@ -167,29 +194,6 @@ public sealed class GameIconCache(IconSheet art) : IDisposable
         var max = 1;
         for (var i = 0; i < px.Length; i += 4) max = Math.Max(max, Lum(px, i));
         for (var i = 0; i < px.Length; i += 4) px[i] = px[i + 1] = px[i + 2] = (byte)Math.Min(px[i + 3], Lum(px, i) * Brightest / max);
-    }
-
-    private byte[]? Sheet()
-    {
-        if (_sheet != null || _failed) return _sheet;
-        try
-        {
-            using var factory = new IWICImagingFactory();
-            using var s = art.Open();
-            using var decoder = factory.CreateDecoderFromStream(s, DecodeOptions.CacheOnLoad);
-            using var frame = decoder.GetFrame(0);
-            using var conv = factory.CreateFormatConverter();
-            conv.Initialize(frame, Vortice.WIC.PixelFormat.Format32bppPBGRA);
-            conv.GetSize(out var w, out var h);
-            _stride = (int)w * 4;
-            var buf = new byte[_stride * (int)h];
-            var pin = GCHandle.Alloc(buf, GCHandleType.Pinned);
-            try { conv.CopyPixels(new RectI(0, 0, (int)w, (int)h), (uint)_stride, (uint)buf.Length, pin.AddrOfPinnedObject()); }
-            finally { pin.Free(); }
-            _sheet = buf;
-        }
-        catch (Exception ex) { _failed = true; Console.Error.WriteLine($"Game icons failed to load (drawing shapes instead): {ex.Message}"); }
-        return _sheet;
     }
 
     /// <summary>Catmull-Rom, with the kernel widened when shrinking so every source pixel counts.</summary>

@@ -108,7 +108,7 @@ public sealed partial class RadarApp
                         var i = _live.Inspect(e.Address); var m = map.GetValueOrDefault(e.Id);
                         things.Add(new ReportThing(from, e.Id, e.Metadata, EntityNameResolver.Shared.ResolveOrShorten(e.Metadata), e.Category.ToString(), e.Rarity.ToString(), (int)NumVec2.Distance(e.Grid, _worldPlayer),
                             e.Grid.X, e.Grid.Y, e.HpCur, e.HpMax, e.Reaction, e.Targetable, e.Opened, e.IconComplete, e.Done, e.Poi, e.IconId, i.IconNow, i.States, i.Targetable, i.Components, e.ModList,
-                            e.ItemName ?? e.ItemArt, m.What ?? (e.Address == localPlayer ? "the player" : _hidden.IsHidden(e.Metadata) ? "no: on the list of hidden things" : from == "awake" ? "no: just appeared" : "no: out of the map's memory"), m.Rule, m.Icon, m.X, m.Y));
+                            e.ItemName ?? e.ItemArt, m.What ?? (e.Address == localPlayer ? "the player" : _hidden.IsHidden(e.Metadata) ? "no: on the list of hidden things" : from == "awake" ? (e.Category == Poe2Live.EntityCategory.Monster && _entities.Any(o => o.Address != e.Address && o.Metadata == e.Metadata && o.Grid == e.Grid) ? "no: part of the same monster" : "no: just appeared") : "no: out of the map's memory"), m.Rule, m.Icon, m.X, m.Y));
                     }
                 }
                 // Read again, whole: what the player hid is dropped from _entities.

@@ -2,6 +2,23 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## 0.30.0 (2026-12-24)
+
+### Added
+
+- **F4 saves a problem report.** When something looks wrong, press F4 in the game: the overlay saves everything it knew at that moment, with a picture of the screen, in the `reports` folder next to the program. To send one, use *Diagnostics* in the control panel. The picture stays on your PC.
+
+### Changed
+
+- **The overlay is much smoother.** It is now drawn directly by the graphics card. In a map at 3440x1440 it went from about 45 frames per second to between 113 and 148.
+- Less work for your processor when the overlay has nothing to show, and no more short stops when the ground of a map changes.
+- If nothing shows over the game with your graphics card, turn off *Draw with the graphics card* under *Diagnostics*.
+
+### Fixed
+
+- **The Strider of the Pit has one dot and one health bar.** The game counts it as five monsters on the same spot, and all five were drawn.
+- The area level was not read since a game patch, so the rewards expected from expeditions and monoliths could be wrong.
+
 ## 0.29.0 (2026-12-24)
 
 ### Changed

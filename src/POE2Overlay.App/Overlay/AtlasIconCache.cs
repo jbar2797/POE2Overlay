@@ -22,16 +22,15 @@ public sealed class AtlasIconCache : IDisposable
     private readonly record struct Decoded(byte[] Bgra, int W, int H);
 
     // basename (e.g. "AtlasIconContentBreach") → decoded pixels (device-independent) and → D2D bitmap (lazy).
-    private readonly Dictionary<string, Decoded> _decoded = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Lazy<Dictionary<string, Decoded>> Unpacked = new(LoadEmbedded);
     private readonly Dictionary<string, ID2D1Bitmap?> _bitmaps = new(StringComparer.OrdinalIgnoreCase);
 
-    public AtlasIconCache() => LoadEmbedded();
-
     /// <summary>Number of icons decoded (0 ⇒ none embedded / WIC unavailable).</summary>
-    public int Count => _decoded.Count;
+    public static int Count => Unpacked.Value.Count;
 
-    private void LoadEmbedded()
+    private static Dictionary<string, Decoded> LoadEmbedded()
     {
+        var all = new Dictionary<string, Decoded>(StringComparer.OrdinalIgnoreCase);
         try
         {
             using var factory = new IWICImagingFactory();
@@ -44,13 +43,14 @@ public sealed class AtlasIconCache : IDisposable
                 var basename = res[(idx + marker.Length)..^4]; // strip the trailing ".png"
                 using var s = asm.GetManifestResourceStream(res);
                 if (s == null) continue;
-                if (DecodePng(factory, s) is { } d) _decoded[basename] = d;
+                if (DecodePng(factory, s) is { } d) all[basename] = d;
             }
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"AtlasIconCache load failed: {ex.Message}");
         }
+        return all;
     }
 
     private static Decoded? DecodePng(IWICImagingFactory factory, Stream s)
@@ -84,7 +84,7 @@ public sealed class AtlasIconCache : IDisposable
     {
         if (string.IsNullOrEmpty(basename)) return null;
         if (_bitmaps.TryGetValue(basename, out var cached)) return cached;
-        if (!_decoded.TryGetValue(basename, out var d)) { _bitmaps[basename] = null; return null; }
+        if (!Unpacked.Value.TryGetValue(basename, out var d)) { _bitmaps[basename] = null; return null; }
 
         ID2D1Bitmap? bmp = null;
         var props = new BitmapProperties(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied));

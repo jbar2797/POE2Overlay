@@ -12,6 +12,7 @@ dotnet publish "$root/src/POE2Overlay.App/POE2Overlay.App.csproj" `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:EnableCompressionInSingleFile=true `
+    -p:PublishReadyToRun=true `
     -p:DebugType=none -p:DebugSymbols=false `
     -p:Deterministic=true -p:ContinuousIntegrationBuild=true `
     -p:ReleaseBuild=$($Release.IsPresent.ToString().ToLowerInvariant()) `
