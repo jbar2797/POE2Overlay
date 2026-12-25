@@ -39,6 +39,10 @@ public sealed class SeenMemory
 
     public static bool IsShrine(string metadata) => Has(metadata, "Metadata/Shrines/");
 
+    /// <summary>The invisible carrier of a shrine's effect (Monsters/Daemon/Shrines/ShrineLightningDaemonPlayer): it follows whoever took
+    /// the shrine, so a "Shrine" rule put the icon on top of the player (✓ live 2026-12-24).</summary>
+    public static bool IsShrineEffect(string metadata) => Has(metadata, "/Daemon/") && Has(metadata, "Shrine");
+
     /// <summary>Worth reading off the sleeping list, by path alone (chests are filtered by rarity later).</summary>
     public static bool IsFindPath(string metadata) => IsShrine(metadata) || Fixed(metadata) != FixedMechanic.None;
 

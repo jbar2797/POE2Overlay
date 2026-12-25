@@ -85,12 +85,12 @@ public sealed class DisplayRules
     /// <summary>
     /// The first ENABLED rule that matches the entity, or null if none (→ not drawn). Lock-free hot path:
     /// reads the volatile precompiled snapshot. The returned rule's action fields tell the caller whether
-    /// to hide or how to draw. A monster nobody can hit is never drawn,
+    /// to hide or how to draw. A shrine's effect on a player and a monster nobody can hit are never drawn,
     /// whatever the rules match: a dot means something to kill.
     /// </summary>
     public DisplayRule? Resolve(Poe2Live.EntityDot e)
     {
-        if (e.IsUnkillable) return null;
+        if (e.IsUnkillable || SeenMemory.IsShrineEffect(e.Metadata)) return null;
         var snap = _snapshot;
         foreach (var c in snap)
             if (c.Matches(in e)) return c.Rule;
