@@ -1,14 +1,14 @@
 # PoE2 Round Radar Plus (POE2Radar) — Contributor Guide
 
 **Name.** Everything the user reads says "PoE2 Round Radar Plus" ("Radar Plus" next to the mark in the in-game menu, where the full name
-would cover the game). The repository, exe, zip, namespaces, window classes, settings folder and User-Agents stay `POE2Radar`: the update
-check and existing installs depend on them.
+would cover the game). The repository is `POE2Overlay`; the exe, zip, namespaces, window classes, settings folder and User-Agents stay
+`POE2Radar`: the update check and existing installs depend on them.
 
 External memory-reading **map/radar overlay for Path of Exile 2**. .NET 10, Windows, x64 only.
 Reads game state out of process (no injection) and draws an overlay; it never
 sends input to the game. Forked from a PoE1 framework, since rewritten around the live PoE2 layout.
 
-**Independent project.** The repository is `jbar2797/POE2Radar`. It started as a fork of `Polatto/POE2Radar` and no longer follows it: releases,
+**Independent project.** The repository is `jbar2797/POE2Overlay`. It started as a fork of `Polatto/POE2Radar` and no longer follows it: releases,
 update checks (`Updater.Repo`) and pull requests are this repository's own. Never point any of them at the original.
 
 ## Non-negotiable rules
@@ -272,6 +272,10 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   list (also `/state.expeditionPlan` + dashboard "Grand Expedition" card).
 - **Still TBD:** camera world→screen matrix (for world-space nameplates). (Area Name is solved — see
   AreaInfo `+0x08` above.)
+
+## Branches and CI
+
+Work goes on a branch and reaches `main` through a pull request. `.github/workflows/ci.yml` builds the whole solution and runs the tests on each one.
 
 ## Releasing
 

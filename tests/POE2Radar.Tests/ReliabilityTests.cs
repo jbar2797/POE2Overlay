@@ -99,11 +99,11 @@ public sealed class ReliabilityTests
     {
         var none = new GitHub(System.Net.HttpStatusCode.NotFound, "{}"); var updater = new Updater("radar.exe", "0.26.0", none);
         Assert.False(await updater.CheckAsync());   // no release yet
-        Assert.Equal("https://api.github.com/repos/jbar2797/POE2Radar/releases/latest", none.Asked);
-        const string release = """{"tag_name":"v9.0.0","assets":[{"browser_download_url":"https://github.com/OWNER/POE2Radar/releases/download/v9.0.0/POE2Radar-v9.0.0-win-x64.zip","size":1,"digest":"sha256:00"}]}""";
-        foreach (var (owner, installs) in new[] { ("Polatto", false), ("jbar2797", true) })
+        Assert.Equal("https://api.github.com/repos/jbar2797/POE2Overlay/releases/latest", none.Asked);
+        const string release = """{"tag_name":"v9.0.0","assets":[{"browser_download_url":"https://github.com/REPO/releases/download/v9.0.0/POE2Radar-v9.0.0-win-x64.zip","size":1,"digest":"sha256:00"}]}""";
+        foreach (var (repo, installs) in new[] { ("Polatto/POE2Radar", false), ("jbar2797/POE2Overlay", true) })
         {
-            var u = new Updater("radar.exe", "0.26.0", new GitHub(System.Net.HttpStatusCode.OK, release.Replace("OWNER", owner)));
+            var u = new Updater("radar.exe", "0.26.0", new GitHub(System.Net.HttpStatusCode.OK, release.Replace("REPO", repo)));
             Assert.True(await u.CheckAsync());
             Assert.Equal(installs, u.CanInstall);
         }

@@ -1,6 +1,6 @@
 # Changelog
 
-What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Radar/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
+What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
 ## Unreleased
 

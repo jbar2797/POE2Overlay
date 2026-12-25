@@ -19,7 +19,7 @@ public sealed class Updater
     public enum Step { Idle, Downloading, Installed, Failed }
     public sealed record Release(string Version, string Url, string? Zip, string? Sha256, long Size);
 
-    private const string Repo = "jbar2797/POE2Radar", ExeInZip = "POE2Radar.Overlay.exe", PreviousSuffix = ".previous.exe";
+    private const string Repo = "jbar2797/POE2Overlay", ExeInZip = "POE2Radar.Overlay.exe", PreviousSuffix = ".previous.exe";
     private const long MaxSize = 300L << 20;
     public static readonly string ReleasesPage = $"https://github.com/{Repo}/releases";
 
