@@ -480,7 +480,7 @@ public sealed partial class Poe2Live
             if (_idAt.TryGetValue(entity, out var prevId) && prevId != id) EvictEntity(entity);
             _idAt[entity] = id;
 
-            if (findsOnly && Categorize(entity) is not (EntityCategory.Chest or EntityCategory.Monster) && !SeenMemory.IsFindPath(_meta.GetValueOrDefault(entity, ""))) continue;
+            if (findsOnly && Categorize(entity) is not (EntityCategory.Chest or EntityCategory.Monster) && _meta.GetValueOrDefault(entity, "") is var path && !SeenMemory.IsFindPath(path) && !SeenMemory.IsDepths(path)) continue;
 
             var world = EntityWorld(entity);
             if (world is not { } wv) continue;
@@ -516,7 +516,8 @@ public sealed partial class Poe2Live
                 if (MonsterReads.FlagTrusted) targetable = flag ?? hasFlag;
                 if (MonsterReads.HealthBroken && flag == true) hpCur = hpMax = 1;
             }
-            else if (!findsOnly && MonsterReads.FlagTrusted && SeenMemory.IsShrine(meta)) targetable = ReadTargetable(entity, out _, out _) ?? true;
+            else if (SeenMemory.IsDepths(meta)) targetable = ReadTargetable(entity, out _, out _) == true;     // open or not: only a clear yes counts
+            else if (MonsterReads.FlagTrusted && SeenMemory.IsShrine(meta)) targetable = ReadTargetable(entity, out _, out _) ?? true;
             dots.Add(new EntityDot(id, entity, g, wv, cat, meta, hpCur, hpMax,
                 poi, reaction, rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName,
                 iconId, done, targetable, aimed && MonsterReads.FlagTrusted));

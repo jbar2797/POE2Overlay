@@ -149,7 +149,7 @@ public static class FeatureToggles
     {
         "atlasRulesInitialized", "atlasTargetsSeeded", "atlasIslandRulesMigrated", "atlasGroupsSeeded",
         "abyssRuleSeeded", "iconDefaultsApplied", "iconDefaultsApplied2", "ruleCleanupV1", "mechanicLabelsV1",
-        "groundDefaultsV2", "iconSizesV1", "builtInTileRulesSeeded", "waygateRuleV2", "oneBlastV1", "essenceRuleV1", "breachRuleV1", "breachDefenceRuleV1", "abyssRuleV1", "suppliesRuleV1", "mapLookV1", "cofferRuleV1",
+        "groundDefaultsV2", "iconSizesV1", "builtInTileRulesSeeded", "waygateRuleV2", "oneBlastV1", "essenceRuleV1", "breachRuleV1", "breachDefenceRuleV1", "abyssRuleV1", "suppliesRuleV1", "mapLookV1", "mapLookV3", "cofferRuleV1", "exactMechanicRulesV1",
         "atlasDrawAll",            // debug: draw every atlas node
         "showPath", "drawAllLandmarkPaths", // legacy reserved flags, never wired (showNavPaths is the live one)
         // Per-icon Enabled flags other than the landmark layer only seed the display rules on first run;

@@ -1467,7 +1467,7 @@ public sealed class OverlayRenderer : IDisposable
         {
             _terrain ??= new TerrainLayer(rt);
             var wall = ParseColor(ctx.TerrainStyle.EdgeColor, ctx.TerrainStyle.EdgeOpacity);
-            var look = new TerrainLayer.Look(ParseColor(ctx.TerrainStyle.InteriorColor, ctx.TerrainStyle.InteriorOpacity), wall, Skin.Steel.Fade(wall.A * 0.95f), 2.5f * _pen!.S, 5.4f * _pen.S);
+            var look = new TerrainLayer.Look(ParseColor(ctx.TerrainStyle.InteriorColor, ctx.TerrainStyle.InteriorOpacity), wall, 1.8f * _pen!.S);
             _terrain.Draw(t, look, player + new NumVec2(_playerLift), center, new NumVec2(ctx.WindowWidth, ctx.WindowHeight), scale, ctx.MapClearCenter ? ctx.WindowHeight * 0.42f : 0f, ctx.MapOpacity);
         }
 

@@ -27,7 +27,7 @@ export const PAGES = [
       ] },
       { title: 'Terrain color', rows: [
         { path: 'terrain.interiorColor', opacity: 'terrain.interiorOpacity', kind: 'tint', name: 'Ground' },
-        { path: 'terrain.edgeColor', opacity: 'terrain.edgeOpacity', kind: 'tint', name: 'Walls', help: "The outline of rooms and corridors. It covers the game's own: if you make it fainter, that one shows through." },
+        { path: 'terrain.edgeColor', opacity: 'terrain.edgeOpacity', kind: 'tint', name: 'Walls', help: "The outline of rooms and corridors. It lies exactly over the game's own and has the same color, so the two look like one line." },
       ] },
       { title: 'When and how it draws', rows: [
         { path: 'alwaysShowOverlay', name: 'Show while the game is in the background', help: 'Handy to see the result while you change things here.' },

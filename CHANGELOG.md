@@ -6,8 +6,10 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ### Fixed
 
-- **One outline on the map instead of two.** The radar drew the map flat while the game raises it with the ground, so the two drifted apart as you explored. The radar now follows the height of the ground, and its outline lies exactly over the game's and covers it. Icons and routes follow the ground too.
-- The outline is smooth and has the same width at any zoom. If you never changed the color of the walls, it is solid now.
+- **One outline on the map instead of two.** The radar drew the map flat while the game raises it with the ground, so the two drifted apart as you explored. The radar now follows the height of the ground, and its outline lies exactly over the game's, so the two look like one line. Icons and routes follow the ground too.
+- The outline is smooth, thin and see-through, in the color of the game's own, and has the same width at any zoom. Colors you chose yourself stay.
+- **An Abyss whose Depths are open no longer shows as unfinished.** It turns gray like the other finished ones.
+- **No more shrines that are not there.** A shrine you had already used could come back on the map after a trip out of the area, or after opening the radar in the middle of a map.
 - On some maps a straight line ran along the edge of the map. It is gone.
 
 ## 0.28.2 (2026-12-24)

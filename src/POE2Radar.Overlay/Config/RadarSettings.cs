@@ -46,7 +46,7 @@ public sealed class RadarSettings
     public bool HideMapOnScreens { get; set; } = true;
     // One-time guards: the lighter map colors, and the Abyss coffer rule.
     public bool MapLookV1 { get; set; }
-    public bool MapLookV2 { get; set; }   // the solid outline that covers the game's own
+    public bool MapLookV3 { get; set; }   // the outline in the game's own color, thin and see-through
     public bool CofferRuleV1 { get; set; }
     // Text of a display rule next to a game icon (the drawn shapes always keep theirs).
     public bool ShowIconLabels { get; set; } = true;
@@ -526,8 +526,8 @@ public sealed class TerrainSettings
 {
     public string InteriorColor { get; set; } = "#506482";
     public float InteriorOpacity { get; set; } = 0.03f;
-    public string EdgeColor { get; set; } = "#BEE6F5";
-    public float EdgeOpacity { get; set; } = 0.95f;
+    public string EdgeColor { get; set; } = "#9898CC";      // the game's own outline, measured on screen
+    public float EdgeOpacity { get; set; } = 0.55f;
 
     /// <summary>One-time: whoever never touched the old look (0.118 / #3CDCFF at 0.706, too heavy to see the game through) gets the new one.</summary>
     public void LightenIfStock()
@@ -537,11 +537,11 @@ public sealed class TerrainSettings
         if (EdgeColor.Equals("#3CDCFF", StringComparison.OrdinalIgnoreCase) && MathF.Abs(EdgeOpacity - 0.706f) < 0.002f) (EdgeColor, EdgeOpacity) = (light.EdgeColor, light.EdgeOpacity);
     }
 
-    /// <summary>One-time: an untouched outline becomes solid. At 0.62 the game's own line showed through it.</summary>
-    public void SolidIfStock()
+    /// <summary>One-time: an untouched outline (light blue at 0.62, or 0.95 for a short while) takes the look of the game's own.</summary>
+    public void LikeTheGameIfStock()
     {
         var now = new TerrainSettings();
-        if (EdgeColor.Equals(now.EdgeColor, StringComparison.OrdinalIgnoreCase) && MathF.Abs(EdgeOpacity - 0.62f) < 0.002f) EdgeOpacity = now.EdgeOpacity;
+        if (EdgeColor.Equals("#BEE6F5", StringComparison.OrdinalIgnoreCase) && (MathF.Abs(EdgeOpacity - 0.62f) < 0.002f || MathF.Abs(EdgeOpacity - 0.95f) < 0.002f)) (EdgeColor, EdgeOpacity) = (now.EdgeColor, now.EdgeOpacity);
     }
 }
 

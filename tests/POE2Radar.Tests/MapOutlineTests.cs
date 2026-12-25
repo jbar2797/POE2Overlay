@@ -77,10 +77,14 @@ public class MapOutlineTests
     }
 
     [Fact]
-    public void Only_an_untouched_outline_becomes_solid()
+    public void Only_an_untouched_outline_takes_the_look_of_the_games()
     {
-        var stock = new TerrainSettings { EdgeOpacity = 0.62f }; stock.SolidIfStock(); Assert.True(stock.EdgeOpacity > 0.9f);
-        var own = new TerrainSettings { EdgeColor = "#FF0000", EdgeOpacity = 0.62f }; own.SolidIfStock(); Assert.Equal(0.62f, own.EdgeOpacity);
-        var faint = new TerrainSettings { EdgeOpacity = 0.3f }; faint.SolidIfStock(); Assert.Equal(0.3f, faint.EdgeOpacity);
+        foreach (var old in new[] { 0.62f, 0.95f })
+        {
+            var stock = new TerrainSettings { EdgeColor = "#BEE6F5", EdgeOpacity = old }; stock.LikeTheGameIfStock();
+            Assert.Equal("#9898CC", stock.EdgeColor); Assert.Equal(0.55f, stock.EdgeOpacity);
+        }
+        var own = new TerrainSettings { EdgeColor = "#FF0000", EdgeOpacity = 0.62f }; own.LikeTheGameIfStock(); Assert.Equal("#FF0000", own.EdgeColor); Assert.Equal(0.62f, own.EdgeOpacity);
+        var faint = new TerrainSettings { EdgeColor = "#BEE6F5", EdgeOpacity = 0.3f }; faint.LikeTheGameIfStock(); Assert.Equal("#BEE6F5", faint.EdgeColor); Assert.Equal(0.3f, faint.EdgeOpacity);
     }
 }

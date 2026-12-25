@@ -8,13 +8,13 @@ using Vector2 = System.Numerics.Vector2;
 namespace POE2Radar.Overlay;
 
 /// <summary>The ground and its outline on the large map. The outline has a constant width on screen and lies exactly over the one the game draws
-/// (<see cref="MapOutline"/>), wide enough to hide it: two outlines side by side are what made the map hard to follow. Drawing thousands
+/// (<see cref="MapOutline"/>), in the same color, so the two read as one line and what is not explored yet looks like the rest of the map. Drawing thousands
 /// of line pieces every frame is too slow, so both are painted once on a sheet larger than the window, and the sheet moves with
 /// the player. It is painted again when the player nears its edge, or when the zoom, the map or the look changes.</summary>
 public sealed class TerrainLayer : IDisposable
 {
-    /// <summary>The look, with widths in pixels. The dark edge hides what the line itself does not reach.</summary>
-    public readonly record struct Look(Color4 Ground, Color4 Wall, Color4 Edge, float Width, float EdgeWidth);
+    /// <summary>The look, with the width in pixels.</summary>
+    public readonly record struct Look(Color4 Ground, Color4 Wall, float Width);
 
     private const float Spare = 0.25f;                      // of the window, on each side
     private const int GroundShrink = 2, Piece = 48;         // the ground is a plain wash: half the pixels will do
@@ -50,7 +50,7 @@ public sealed class TerrainLayer : IDisposable
     }
 
     /// <param name="player">The player's grid position, lifted like the outline.</param>
-    /// <param name="clear">Radius in pixels in which the ground's wash fades out around the player; 0 = none. The outline never fades: the game's would show under it.</param>
+    /// <param name="clear">Radius in pixels in which the ground's wash fades out around the player; 0 = none. The outline never fades.</param>
     public void Draw(Poe2Live.TerrainData terrain, Look look, Vector2 player, Vector2 middle, Vector2 window, float scale, float clear, float opacity)
     {
         if (terrain.Outline.Count == 0 || window.X < 1f || window.Y < 1f || !(scale > 0f)) return;
@@ -121,7 +121,7 @@ public sealed class TerrainLayer : IDisposable
                 {
                     var to = Math.Min(from + Piece, pts.Count); Vector2 lo = pts[from], hi = lo;
                     for (var i = from + 1; i <= to; i++) { var p = pts[i % pts.Count]; lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
-                    var m = look.EdgeWidth;
+                    var m = look.Width;
                     if (hi.X < -m || hi.Y < -m || lo.X > sheet.X + m || lo.Y > sheet.Y + m) continue;
                     ls.BeginFigure(pts[from], FigureBegin.Hollow);
                     for (var i = from + 1; i <= to; i++) ls.AddLine(pts[i % pts.Count]);
@@ -133,9 +133,8 @@ public sealed class TerrainLayer : IDisposable
         _walls!.BeginDraw(); _walls.Clear(new Color4(0f, 0f, 0f, 0f));
         if (look.Wall.A > 0f)
         {
-            using var brush = _walls.CreateSolidColorBrush(look.Edge);
-            _walls.DrawGeometry(lines, brush, look.EdgeWidth, _round);
-            brush.Color = look.Wall; _walls.DrawGeometry(lines, brush, look.Width, _round);
+            using var brush = _walls.CreateSolidColorBrush(look.Wall);
+            _walls.DrawGeometry(lines, brush, look.Width, _round);
         }
         _walls.EndDraw();
         _ground!.BeginDraw(); _ground.Clear(new Color4(0f, 0f, 0f, 0f));

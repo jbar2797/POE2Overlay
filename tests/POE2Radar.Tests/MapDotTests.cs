@@ -147,10 +147,42 @@ public sealed class MapDotTests : IDisposable
     public void Shrine_goes_when_it_can_no_longer_be_aimed_at()
     {
         var seen = new SeenMemory();
-        Assert.True(ShrineOnMap(seen, View(Dot(ShrinePath, targetable: false)), [], AtShrine));   // not usable yet: still a shrine to come back to
         Assert.True(ShrineOnMap(seen, View(Dot(ShrinePath)), [], AtShrine));
         Assert.False(ShrineOnMap(seen, View(Dot(ShrinePath, targetable: false)), [], AtShrine));
         StaysGone(seen);
+    }
+
+    // Back from the Abyssal Depths (or after opening the radar mid-map) nothing is remembered: the used shrine showed up again (2026-12-24).
+    [Fact]
+    public void Shrine_used_before_the_radar_saw_it_is_not_drawn()
+    {
+        var spent = Dot(ShrinePath, targetable: false) with { Poi = true, IconId = "ShrineActive" }; var seen = new SeenMemory();
+        Assert.False(ShrineOnMap(seen, View(), [spent], FarAway));
+        Assert.False(ShrineOnMap(seen, View(spent), [], FarAway));
+        Assert.False(ShrineOnMap(seen, View(spent), [], AtShrine));
+        Assert.False(ShrineOnMap(seen, View(), [], FarAway));
+        Assert.True(ShrineOnMap(seen, View(), [Dot(ShrinePath) with { Id = 2 }], FarAway));       // another one, still to take
+    }
+
+    // ── Abyssal Depths: the pit they open from keeps the unfinished icon in the game's data. ──
+    private static Poe2Live.EntityDot Pit(uint id, float x) => Dot("Metadata/MiscellaneousObjects/Abyss/AbyssFinalNodeBase") with { Id = id, Grid = new(x, 0), Poi = true, IconId = "AbyssPitActive" };
+    private static Poe2Live.EntityDot Ladder(bool open) => Dot("Metadata/MiscellaneousObjects/Abyss/AbyssSubAreaTransition", targetable: open) with { Id = 9, Grid = new(505, 0) };
+
+    [Fact]
+    public void Pit_is_finished_once_its_depths_are_open()
+    {
+        static bool Done(IEnumerable<Poe2Live.EntityDot> dots, uint id) => dots.Single(e => e.Id == id).Done;
+        var seen = new SeenMemory();
+        var view = View(Pit(3, 500), Pit(4, 560), Ladder(false)); seen.Update(view, [], AtShrine, true, true);
+        Assert.False(Done(view, 3)); Assert.False(Done(view, 4));                                 // the ladder is there from the start, hidden
+        view = View(Pit(3, 500), Pit(4, 560), Ladder(true)); seen.Update(view, [], AtShrine, true, true);
+        Assert.True(Done(view, 3)); Assert.False(Done(view, 4));
+        Assert.True(Done(seen.Update(View(), [Pit(3, 500)], FarAway, true, true), 3));            // asleep, without the ladder
+        Assert.True(Done(seen.Update(View(), [], FarAway, true, true), 3));                       // remembered
+        seen.Clear();
+        Assert.True(Done(seen.Update(View(), [Pit(3, 500), Ladder(true)], FarAway, true, true), 3));   // back from the Depths
+        seen.Clear();
+        Assert.False(Done(seen.Update(View(), [Pit(3, 500)], FarAway, true, true), 3));           // another area
     }
 
     [Fact]

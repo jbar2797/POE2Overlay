@@ -642,7 +642,7 @@ public sealed class RadarApp : IDisposable
             _settings.CofferRuleV1 = true; _settings.Save();
         }
         if (!_settings.MapLookV1) { _settings.Terrain.LightenIfStock(); _settings.MapLookV1 = true; _settings.Save(); }
-        if (!_settings.MapLookV2) { _settings.Terrain.SolidIfStock(); _settings.MapLookV2 = true; _settings.Save(); }
+        if (!_settings.MapLookV3) { _settings.Terrain.LikeTheGameIfStock(); _settings.MapLookV3 = true; _settings.Save(); }
         // One-time: 1.0 league (Conquerors of Wraeclast) supply chests — "Metadata/Chests/Conquerors/SuppliesChestCampaign"
         // (✓ live 2026-12-17, Magic rarity, MinimapIcon POI). Own marker while UNOPENED; inserted first (rules are
         // first-match) so the generic magic-chest style doesn't swallow it. Skipped if a rule already targets it.
