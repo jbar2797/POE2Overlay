@@ -68,7 +68,29 @@ internal static class AtlasNavDebug
         var plan = AtlasNav.Solve(atlas, nodes, set, maxHops, cur);
         Console.WriteLine($"\noverlay path (AtlasNav.Solve, maxHops={maxHops}): sources={plan.Sources.Count} goals={plan.Goals.Count} drawable={plan.Drawable.Count()}");
         foreach (var r in plan.Results)
-            Console.WriteLine($"  goal {r.Goal,-11} {r.Status,-14} hops={r.Hops,3}" + (r.Path is { Count: > 0 } p ? $"  from {p[0]} via {string.Join("→", p.Skip(1).Take(8))}{(p.Count > 9 ? "→…" : "")}" : ""));
+            Console.WriteLine($"  goal {r.Goal,-11} {r.Status,-14} hops={r.Hops,3}" + (r.Path is { Count: > 0 } p ? $"  from {p[0]} via {string.Join("→", p.Skip(1).Take(8))}{(p.Count > 9 ? "→…" : "")}" : "")
+                + (r.Legs is { } legs ? $"\n      finish first: {string.Join(", ", r.Stops!)} | legs: {string.Join(" | ", legs.Select(l => string.Join("→", l)))}" : ""));
+        return 0;
+    }
+
+    /// <summary><c>--atlas-links</c> — READ-ONLY. Lists the beams that stream from a map to the locked map it helps open
+    /// (Poe2.AtlasPin). None at all with a locked Sacred Reservoir / Vaal Vault / Jade Isles on screen = the offsets moved.</summary>
+    public static int Links(MemoryReader reader, nint igs)
+    {
+        var atlas = new Poe2Atlas(reader);
+        var nodes = atlas.ReadNodes(igs);
+        for (var w = 0; (nodes.Count == 0 || !atlas.AllTagsResolved) && w < 200; w++) { Thread.Sleep(30); nodes = atlas.ReadNodes(igs); }
+        if (nodes.Count == 0) { Console.Error.WriteLine("no atlas nodes (is the Atlas open?)"); return 1; }
+        var byGrid = new Dictionary<(int, int), Poe2Atlas.AtlasNodeLive>();
+        foreach (var n in nodes) byGrid.TryAdd(n.Grid, n);
+        string Name((int, int) g) => byGrid.TryGetValue(g, out var n) ? $"{n.EndgameRowId}{g} state=0x{n.Status:X2}" : g.ToString();
+        var links = atlas.Links;
+        Console.WriteLine($"nodes={nodes.Count} beams={links.Count}");
+        foreach (var t in links.GroupBy(l => (l.To, l.Kind)))
+        {
+            Console.WriteLine($"{t.Key.Kind} → {Name(t.Key.To)}: {t.Count()} beams, must finish {AtlasNav.Needs(links, AtlasNav.CompletedGrids(nodes), t.Key.To).Count}");
+            foreach (var l in t) Console.WriteLine($"    from {Name(l.From)}");
+        }
         return 0;
     }
 

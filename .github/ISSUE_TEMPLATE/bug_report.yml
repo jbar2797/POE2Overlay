@@ -1,0 +1,29 @@
+name: Bug report
+description: Something is wrong or missing in the radar
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+  - type: input
+    id: version
+    attributes:
+      label: Radar version
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Resolution, window mode, and mouse or controller
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Control panel (F3), Diagnostics, Export logs. Drop the zip here. It is redacted, but this page is public, so look through it first.

@@ -33,13 +33,10 @@ public sealed partial class Poe2Live
     /// World thread.</summary>
     public TempleView? ReadTemple(nint inGameState, float winW, float winH)
     {
+        var controller = _ui.Resolve(inGameState).Controller;
         if (!UiVisible(_templePanel) || !IsTemplePanel(_templePanel))
         {
-            _templePanel = 0;
-            var root = Ptr(inGameState + Poe2.InGameState.UiRoot);
-            if (root == 0 || !ChildSpan(root, out var f, out var n)) return null;
-            for (var i = 0; i < n && _templePanel == 0; i++)
-                if (Ptr(f + i * 8) is var el && UiVisible(el) && IsTemplePanel(el)) _templePanel = el;
+            _templePanel = _ui.FindPanel("temple", inGameState, IsTemplePanel);
             if (_templePanel == 0) return null;
         }
         var panel = _templePanel;
@@ -56,7 +53,7 @@ public sealed partial class Poe2Live
             // The game's (a, b) runs from the entrance side; ours has row 0 on Atziri's side.
             var i = (8 - a) * TempleRules.N + b;
             seen++;
-            if (TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h)) { at[i] = (x + w / 2, y + h / 2); half = h / 2; }
+            if (TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h, rescale: controller)) { at[i] = (x + w / 2, y + h / 2); half = h / 2; }
             byte type = (byte)room, sides = (byte)(room >> 8), tier = (byte)(room >> 16);
             if (type == 0) continue;
             if (type > (byte)TempleRoom.TerraformingDesert) return null;
@@ -86,7 +83,7 @@ public sealed partial class Poe2Live
                 var name = ReadStdWString(Child(el, 3) + Poe2.UiElement.Text);
                 if (known && name.Length > 0 && !TempleNames.CardIs(type, name)) known = false;
                 cards.Add(new TempleCard(known ? type : TempleRoom.Unknown, type == TempleRoom.Path ? (TempleSide)((c >> 8) & 0x0F) : TempleSide.None, UiVisible(Child(el, 0))));
-                TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h);
+                TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h, rescale: controller);
                 rects.Add((x, y, w, h));
             }
         var medallions = new List<TempleMedallion>(); var medalRects = new List<(float, float, float, float)>();
@@ -95,11 +92,11 @@ public sealed partial class Poe2Live
                 if (Ptr(mf + k * 8) is var el && UiVisible(el))
                 {
                     medallions.Add(ReadTempleMedallion(el));
-                    TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h);
+                    TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h, rescale: controller);
                     medalRects.Add((x, y, w, h));
                 }
-        TryUiElementRect(cardsBox, winW, winH, out var px, out var py, out var pw, out var ph);
-        TryUiElementRect(medalsBox, winW, winH, out var qx, out var qy, out var qw, out var qh);
+        TryUiElementRect(cardsBox, winW, winH, out var px, out var py, out var pw, out var ph, rescale: controller);
+        TryUiElementRect(medalsBox, winW, winH, out var qx, out var qy, out var qw, out var qh, rescale: controller);
         return new TempleView(board, at, half, cards, rects, medallions, medalRects, (px, py, pw, ph), (qx, qy, qw, qh));
     }
 

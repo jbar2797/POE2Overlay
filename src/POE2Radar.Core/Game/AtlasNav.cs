@@ -73,21 +73,111 @@ public static class AtlasNav
     public static string HideoutKey(in Poe2Atlas.AtlasNodeLive nd)
         => !string.IsNullOrEmpty(nd.HideoutOwner) ? nd.HideoutOwner! : $"@{nd.GridX},{nd.GridY}";
 
-    /// <summary>Route SOURCES: every status-bit0 ("accessible") node. bit0 is set on completed nodes too
-    /// (0x03/0x13), so this is completed ∪ the runnable frontier; the BFS therefore starts each route at the
-    /// nearest runnable map. Validated live 2026-11-25 (<c>--atlas-nav-debug</c>): of 291 bit0 non-completed
-    /// nodes, 280 are graph-adjacent to a completed node (the rest are 2-3 hops away, e.g. the town/quest
-    /// spurs), and (status&amp;3)==1 selects exactly the same 291. Falls back to the current-node marker when
-    /// nothing is accessible (fresh atlas).</summary>
+    /// <summary>Route SOURCES: every map that can be run now (progress 1 or 2; completed maps are not in it, their open neighbours
+    /// are). Falls back to the current-node marker when nothing is accessible (fresh atlas).</summary>
     public static List<(int X, int Y)> Sources(Poe2Atlas atlas, IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes, (int X, int Y)? curGrid)
+        => Sources(atlas.GraphView(), nodes, curGrid);
+
+    private static List<(int X, int Y)> Sources(IReadOnlyDictionary<(int X, int Y), List<(int, int)>> graph, IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes, (int X, int Y)? curGrid)
     {
         var src = new List<(int X, int Y)>();
-        foreach (var n in nodes) if (n.Accessible && atlas.GraphHas(n.Grid)) src.Add(n.Grid);
-        if (src.Count == 0 && curGrid is { } c && atlas.GraphHas(c)) src.Add(c);
+        foreach (var n in nodes) if (n.Accessible && graph.ContainsKey(n.Grid)) src.Add(n.Grid);
+        if (src.Count == 0 && curGrid is { } c && graph.ContainsKey(c)) src.Add(c);
         return src;
     }
 
-    public sealed record GoalResult((int X, int Y) Goal, List<(int X, int Y)>? Path, int Hops, string Status);
+    /// <summary>Hops = maps to run before the goal. For a goal with maps to finish first (<see cref="Needs"/>), Legs holds the lines to draw
+    /// (they can branch), Stops those maps in the order to run them, and Path is the last leg.</summary>
+    public sealed record GoalResult((int X, int Y) Goal, List<(int X, int Y)>? Path, int Hops, string Status,
+        List<List<(int X, int Y)>>? Legs = null, List<(int X, int Y)>? Stops = null);
+
+    /// <summary>Beams whose maps must ALL be finished before the target opens: the three Temporal Tethers of the Sacred Reservoir. In the
+    /// other kinds (The Jade Isles, the Vaal Vault) what opens the map is in one of the linked maps, so the plain route already passes by.</summary>
+    private const string AllNeededKind = "Sandstorm";
+
+    /// <summary>The maps still to finish before <paramref name="goal"/> opens, in a fixed order; empty when nothing holds it.</summary>
+    public static List<(int X, int Y)> Needs(IReadOnlyList<Poe2Atlas.AtlasLink> links, IReadOnlySet<(int X, int Y)> completed, (int X, int Y) goal)
+        => links.Where(l => l.To == goal && l.Kind == AllNeededKind && !completed.Contains(l.From)).Select(l => l.From).Distinct().Order().ToList();
+
+    /// <summary>Fewest-hops route from the nearest source to each goal (source…goal inclusive), reachable goals only. A route may end on a
+    /// <paramref name="closed"/> map but never goes through one.</summary>
+    public static Dictionary<(int X, int Y), List<(int X, int Y)>> ShortestRoutes(IReadOnlyDictionary<(int X, int Y), List<(int, int)>> graph,
+        IEnumerable<(int, int)> sources, IEnumerable<(int, int)> goals, IReadOnlySet<(int X, int Y)>? closed = null)
+    {
+        var from = new Dictionary<(int X, int Y), (int X, int Y)>();   // a source comes from itself
+        var queue = new Queue<(int X, int Y)>();
+        foreach (var s in sources) if (graph.ContainsKey(s) && from.TryAdd(s, s)) queue.Enqueue(s);
+        while (queue.TryDequeue(out var cur))
+        {
+            if (closed != null && closed.Contains(cur) && from[cur] != cur) continue;
+            foreach (var nb in graph[cur]) if (graph.ContainsKey(nb) && from.TryAdd(nb, cur)) queue.Enqueue(nb);
+        }
+        var result = new Dictionary<(int X, int Y), List<(int X, int Y)>>();
+        foreach (var goal in goals)
+        {
+            if (!from.ContainsKey(goal)) continue;
+            var path = new List<(int X, int Y)> { goal };
+            while (from[path[^1]] is var prev && prev != path[^1]) path.Add(prev);
+            path.Reverse();
+            result[goal] = path;
+        }
+        return result;
+    }
+
+    /// <summary>The fewest maps that finish every one of <paramref name="needs"/> and then reach <paramref name="goal"/>. A finished map opens
+    /// all its neighbours for good, so the maps form a tree, not one line: each need joins at the closest map already in the plan or at any
+    /// map open now. Every need is tried as the first one and the smallest plan wins; an order that gets stuck is skipped (a need may only be
+    /// reachable through another). Null when no order works.</summary>
+    public static GoalResult? RouteWithNeeds(IReadOnlyDictionary<(int X, int Y), List<(int, int)>> graph, IReadOnlyCollection<(int X, int Y)> open,
+        IReadOnlyList<(int X, int Y)> needs, (int X, int Y) goal, IReadOnlySet<(int X, int Y)>? closed = null)
+    {
+        var shut = new HashSet<(int X, int Y)>(closed ?? new HashSet<(int X, int Y)>()) { goal };
+        GoalResult? best = null;
+        foreach (var firstNeed in needs)
+        {
+            var run = new List<(int X, int Y)>(); var inRun = new HashSet<(int X, int Y)>();
+            var legs = new List<List<(int X, int Y)>>(); var stops = new List<(int X, int Y)>();
+            var left = new HashSet<(int X, int Y)>(needs);
+            while (left.Count > 0)
+            {
+                // From the plan the maps already in it are free; from an open map outside the plan that map has to be run too.
+                var viaRun = ShortestRoutes(graph, run, left, shut);
+                var viaOpen = ShortestRoutes(graph, open, left, shut);
+                List<(int X, int Y)>? leg = null; var legCost = int.MaxValue;
+                IEnumerable<(int X, int Y)> candidates = run.Count == 0 ? [firstNeed] : left.Order();
+                foreach (var need in candidates)
+                {
+                    if (viaRun.TryGetValue(need, out var a) && a.Count - 1 < legCost) { leg = a; legCost = a.Count - 1; }
+                    if (viaOpen.TryGetValue(need, out var b) && b.Count < legCost) { leg = b; legCost = b.Count; }
+                }
+                if (leg == null) break;
+                legs.Add(leg);
+                foreach (var map in leg) { if (inRun.Add(map)) run.Add(map); if (left.Remove(map)) stops.Add(map); }
+            }
+            if (left.Count > 0) continue;
+            // The goal opens next to any finished map; from the last one run when several touch it.
+            if (!ShortestRoutes(graph, Enumerable.Reverse(run), [goal], closed).TryGetValue(goal, out var last)) continue;
+            legs.Add(last);
+            foreach (var map in last) if (map != goal && inRun.Add(map)) run.Add(map);
+            if (best == null || run.Count < best.Hops) best = new GoalResult(goal, last, run.Count, "ok", legs, stops);
+        }
+        return best;
+    }
+
+    /// <summary>One line from <paramref name="start"/> through every map that must be finished first to the goal (the F10 route), or null.</summary>
+    public static List<(int X, int Y)>? LineWithNeeds(IReadOnlyDictionary<(int X, int Y), List<(int, int)>> graph, (int X, int Y) start,
+        IReadOnlyList<(int X, int Y)> needs, (int X, int Y) goal, IReadOnlySet<(int X, int Y)>? closed = null)
+    {
+        if (RouteWithNeeds(graph, [start], needs, goal, closed) is not { Stops: { } stops }) return null;
+        var shut = new HashSet<(int X, int Y)>(closed ?? new HashSet<(int X, int Y)>()) { goal };
+        var line = new List<(int X, int Y)> { start };
+        foreach (var stop in stops.Append(goal))
+        {
+            if (!ShortestRoutes(graph, [line[^1]], [stop], shut).TryGetValue(stop, out var part)) return null;
+            line.AddRange(part.Skip(1));
+        }
+        return line;
+    }
 
     public sealed record Plan(List<(int X, int Y)> Sources, List<(int X, int Y)> Goals, List<GoalResult> Results)
     {
@@ -105,21 +195,44 @@ public static class AtlasNav
     public static Plan Solve(Poe2Atlas atlas, IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes, ISet<string> navSet,
         int maxHops, (int X, int Y)? curGrid, int cap = 30, Func<Poe2Atlas.AtlasNodeLive, bool>? exclude = null,
         bool nearestPerRule = false, Func<Poe2Atlas.AtlasNodeLive, bool>? always = null)
+        => Solve(atlas.GraphView(), atlas.Links, nodes, navSet, maxHops, curGrid, cap, exclude, nearestPerRule, always);
+
+    /// <summary>Maps a beam points at that are not open yet: a route can end there, not go through.</summary>
+    public static HashSet<(int X, int Y)> Closed(IReadOnlyList<Poe2Atlas.AtlasLink> links, IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes)
+    {
+        var closed = links.Select(l => l.To).ToHashSet();
+        foreach (var n in nodes) if (n.Unlocked) closed.Remove(n.Grid);
+        return closed;
+    }
+
+    public static HashSet<(int X, int Y)> CompletedGrids(IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes) => nodes.Where(n => n.Completed).Select(n => n.Grid).ToHashSet();
+
+    /// <summary>The same over plain data (tests).</summary>
+    public static Plan Solve(IReadOnlyDictionary<(int X, int Y), List<(int, int)>> graph, IReadOnlyList<Poe2Atlas.AtlasLink> links,
+        IReadOnlyList<Poe2Atlas.AtlasNodeLive> nodes, ISet<string> navSet, int maxHops, (int X, int Y)? curGrid, int cap = 30,
+        Func<Poe2Atlas.AtlasNodeLive, bool>? exclude = null, bool nearestPerRule = false, Func<Poe2Atlas.AtlasNodeLive, bool>? always = null)
     {
         var goals = new List<(int X, int Y)>();
         var goalNodes = new Dictionary<(int X, int Y), Poe2Atlas.AtlasNodeLive>();
         foreach (var n in nodes)
             if (!n.Completed && (Match(navSet, n) != null || always?.Invoke(n) == true) && (exclude == null || !exclude(n))) { goals.Add(n.Grid); goalNodes[n.Grid] = n; }
-        var sources = goals.Count > 0 ? Sources(atlas, nodes, curGrid) : new List<(int X, int Y)>();
+        var sources = goals.Count > 0 ? Sources(graph, nodes, curGrid) : new List<(int X, int Y)>();
         var results = new List<GoalResult>(goals.Count);
         if (goals.Count == 0) return new Plan(sources, goals, results);
 
-        var routes = sources.Count > 0 ? atlas.RoutesFromSources(sources, goals) : new Dictionary<(int X, int Y), List<(int X, int Y)>>();
+        var closed = Closed(links, nodes); var completed = CompletedGrids(nodes);
+        var routes = ShortestRoutes(graph, sources, goals, closed);
         var srcSet = new HashSet<(int X, int Y)>(sources);
         foreach (var g in goals)
         {
-            if (!atlas.GraphHas(g)) { results.Add(new GoalResult(g, null, -1, "not-in-graph")); continue; }
+            if (!graph.ContainsKey(g)) { results.Add(new GoalResult(g, null, -1, "not-in-graph")); continue; }
             if (sources.Count == 0) { results.Add(new GoalResult(g, null, -1, "no-sources")); continue; }
+            if (!srcSet.Contains(g) && Needs(links, completed, g) is { Count: > 0 } needs)
+            {
+                var r = RouteWithNeeds(graph, sources, needs, g, closed);
+                results.Add(r == null ? new GoalResult(g, null, -1, "unreachable") : maxHops > 0 && r.Hops > maxHops ? r with { Status = "too-many-hops" } : r);
+                continue;
+            }
             if (!routes.TryGetValue(g, out var path)) { results.Add(new GoalResult(g, null, -1, "unreachable")); continue; }
             var hops = path.Count - 1;
             if (hops <= 0 || srcSet.Contains(g)) { results.Add(new GoalResult(g, path, hops, "is-source")); continue; }

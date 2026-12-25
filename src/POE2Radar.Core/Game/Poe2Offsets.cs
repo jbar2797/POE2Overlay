@@ -46,6 +46,13 @@ public static class Poe2
         public const int UiRootStructPtr  = 0x340; // (GH2-drift) reads 0 here — TBD
     }
 
+    /// <summary>The controller's interface. It takes the place of the mouse and keyboard one in <see cref="InGameState.UiRoot"/> when the
+    /// input changes. ✓ live 2026-12-24 (Research <c>--controller-ui</c>).</summary>
+    public static class ControllerUi
+    {
+        public const string PanelsParent = "panels_parent";   // element name: holds the open windows, inside a child of the root
+    }
+
     public static class UiRootStruct
     {
         public const int UiRootPtr = 0x5A8; // (GH2)
@@ -430,13 +437,12 @@ public static class Poe2
         public const int IsBoss = 0x27; // ⚠ INVALID — pointer high-byte, 0 even for a Unique boss; use Rarity
     }
 
-    /// <summary>Targetable component (name confirmed live: "Targetable"). ⚠ The fork's field offsets
-    /// did NOT validate: +0x18 read a constant 144 (0x90) across every monster (2026-06-03), so it is
-    /// NOT the IsTargetable bool. Offsets need rediscovery.</summary>
+    /// <summary>Targetable component. ✓ live 2026-12-24 over 1981 hostile monsters: 1 on everything the player could hit (corpses too),
+    /// on closed chests (0 once opened) and on shrines; 0 on daemons, tormented spirits and pets. Pure effects may have no component.</summary>
     public static class Targetable
     {
-        public const int Attackable   = 0x17; // ⚠ unconfirmed (read 0); likely wrong
-        public const int IsTargetable = 0x18; // ⚠ INVALID — read constant 144, not a bool; rediscover
+        public const int IsTargetable       = 0x69; // ✓ byte bool
+        public const int IsTargetedByPlayer = 0x6B; // ✓ byte bool: 1 only on what the player is aiming at
     }
 
     /// <summary>Pathfinding component (name confirmed live: "Pathfinding"). BaseSpeed PLAUSIBLE —
@@ -547,7 +553,7 @@ public static class Poe2
         public const int Name           = 0x98;  // ✓ 1.0: inline std::wstring element name ("HUDRight", "expedition_hud_display") — Research --ui-strings-dump 2026-12-19
         // Full visibility is hierarchical: an element is shown iff its own bit 0x0B AND every
         // ancestor's bit are set. Walk Parent (+0xB8) up to the root.
-        // Screen geometry (GH2 UiElementBaseFuncs): v1 = winW/2560, v2 = winH/1600 (BaseResolution
+        // Screen geometry (GH2 UiElementBaseFuncs, see UiLayout for the side margin): v1 = (winW - 2*margin)/2560, v2 = winH/1600 (BaseResolution
         // 2560×1600). ScaleValue(ScaleIndex, LocalScaleMul): idx1→(v1,v1) idx2→(v2,v2) idx3→(v1,v2),
         // else (mul,mul). screenPos = unscaledParentChainPos × ScaleValue; screenSize = UnscaledSize × ScaleValue.
         public const double BaseResW = 2560.0;
@@ -680,6 +686,9 @@ public static class Poe2
         public const int WorldArea   = 0x320; // WorldAreas row pointer (1.0 upstream; pre-1.0 fork read it at 0x300)
         public const int Content     = 0x338; // optional EndgameMapAtlas row pointer (pre-1.0: 0x310)
         public const int GridPos     = 0x348; // signed (X,Y), verified against all 584 live graph edges (pre-1.0: 0x320)
+        // ✓ live 2026-12-24 (all 610 nodes against the pin model the game draws): bits 0-1 = progress (1/2 available, 3 completed), 0x04 = CORRUPTED
+        // (not "locked"), 0x08 = corruption nexus, 0x10 = has content. Compare progress with StateProgressMask: 5 = available, 7 = completed.
+        public const byte StateProgressMask = 0x03;
         public const int State       = 0x357; // low nibble, verified against the Atlas map preview (pre-1.0: nodeData status = el+0x32F). Fork bits on the full byte: 0x04 locked, 0x10 has content.
         public const int Biome       = 0x356;
         public const int MapNodeId   = 0x358; // node index, which can repeat across regions
@@ -730,7 +739,7 @@ public static class Poe2
                                                // 2026-09-05: was 0x2CF, which now reads a CONSTANT — so every node reported
                                                // Completed=true and `atlasHideCompleted` hid the entire atlas. Re-found by
                                                // --atlas-gridscan's status sweep: {1 x177 accessible, 3 x70 completed, 4 x153 locked}.
-        public const int DataStatusLockedBit     = 0x04; // ✓ live 2026-11-25 — status bit2 = locked
+        public const int DataStatusCorruptedBit  = 0x04; // ✓ live 2026-12-24 — status bit2 = corrupted (was read as "locked"; those nodes use Corrupted_pin_*.ao)
         public const int DataStatusHasContentBit = 0x10; // ✓ live 2026-11-25 — status bit set on nodes carrying content (badge/headline)
         public const int DataMapId   = 0x290;  // ✓ live 2026-09-05 — ptr chain → UTF-16 "MapXxx" (the ROLLED map). 2026-09-05: was 0x2A0.  // ptr chain → UTF-16 "MapXxx"
     }
@@ -793,6 +802,21 @@ public static class Poe2
         /// "the lone non-node element whose +0x300 ∈ node set". <c>currentNode = *(marker + 0x300)</c>, then
         /// read the node's <see cref="AtlasNode.GridPos"/>. Re-discover with <c>--atlas-marker</c>.</summary>
         public const int CurrentMarkerNodePtr = 0x2E8; // ✓ live 2026-09-05. 2026-09-05: was 0x300.
+    }
+
+    /// <summary>The 3D pin of an Atlas node, and the BEAMS that stream from a map to the locked map it helps open (sandstorm of the
+    /// Sacred Reservoir, blood of the Vaal Vault, maelstrom of The Jade Isles). ✓ live 2026-12-24, 29/29 beams (Research <c>--atlas-links</c>).
+    /// A beam is a model attached to the pin of the SOURCE map; it goes away when that map is done. Its direction is the exact grid
+    /// difference, so target = source grid + direction.</summary>
+    public static class AtlasPin
+    {
+        public const int NodeTable = 0x618;       // canvas StdVector, one 24-byte entry per node: +0x08 node element, +0x10 pin
+        public const int EntryStride = 24, EntryElement = 0x08, EntryPin = 0x10;
+        public const int PinEntity = 0x08;        // pin (a transform component) → its entity (Entity.EntityDetailsPtr +8 → model path)
+        public const int Attachments = 0x180;     // on the entity's FIRST component: StdVector of attached models, +0 = child entity
+        public const int AttachmentStride = 0xB0;
+        public const int DirectionX = 0x48, DirectionY = 0x4C;   // on the child's transform component (same vtable as the pin); NEGATED grid difference
+        public const string BeamFolder = "/EndGame_World_Map/", BeamFile = "/direction_beam.ao";   // ".../EndGame_World_Map/<kind>/direction_beam.ao"
     }
 
     /// <summary>The World screen, including the Endgame tab, is a persistent UiRoot child.

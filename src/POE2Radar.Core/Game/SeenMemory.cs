@@ -39,6 +39,10 @@ public sealed class SeenMemory
 
     public static bool IsShrine(string metadata) => Has(metadata, "Metadata/Shrines/");
 
+    /// <summary>The invisible carrier of a shrine's effect (Monsters/Daemon/Shrines/ShrineLightningDaemonPlayer): it follows whoever took
+    /// the shrine, so a "Shrine" rule put the icon on top of the player (✓ live 2026-12-24).</summary>
+    public static bool IsShrineEffect(string metadata) => Has(metadata, "/Daemon/") && Has(metadata, "Shrine");
+
     /// <summary>Worth reading off the sleeping list, by path alone (chests are filtered by rarity later).</summary>
     public static bool IsFindPath(string metadata) => IsShrine(metadata) || Fixed(metadata) != FixedMechanic.None;
 
@@ -49,20 +53,58 @@ public sealed class SeenMemory
         ? e.Rarity is Poe2Live.Rarity.Rare or Poe2Live.Rarity.Unique || Has(e.Metadata, "/StrongBoxes/") || Has(e.Metadata, SupplyPath)
         : e.Category != Poe2Live.EntityCategory.Monster && IsFindPath(e.Metadata);
 
-    public void Clear() => _seen.Clear();
+    // Shrines in view that could still be taken, and those already used. A used one never comes back in this area: asleep it reads as new.
+    private sealed class Shrine { public NumVec2 Grid; public int Missed; }
+    private readonly Dictionary<uint, Shrine> _shrines = new();
+    private readonly HashSet<uint> _used = new(), _effects = new();
+    private const float TakeRadius = 60f;      // taking a shrine means standing next to it; the game shows it from much further away
+    private const int GoneAfter = 15;          // passes (half a second): one failed read is not a used shrine
+
+    public void Clear() { _seen.Clear(); _shrines.Clear(); _used.Clear(); _effects.Clear(); }
+
+    /// <summary>Notices the shrines that were used, by whatever the game shows first: the icon turns inactive, it can't be aimed at any more, it
+    /// leaves the list with the player next to it, or its effect appears on whoever took it. Their dots become <see cref="Poe2Live.EntityDot.IconComplete"/>.</summary>
+    private void WatchShrines(List<Poe2Live.EntityDot> entities, NumVec2 player)
+    {
+        foreach (var e in entities)
+        {
+            if (!IsShrine(e.Metadata) || _used.Contains(e.Id)) continue;
+            var near = NumVec2.Distance(e.Grid, player) < TakeRadius;
+            if (e.IconComplete || (!e.Targetable && near && _shrines.ContainsKey(e.Id))) { _used.Add(e.Id); _shrines.Remove(e.Id); }
+            else if (e.Targetable) { if (!_shrines.TryGetValue(e.Id, out var s)) _shrines[e.Id] = s = new Shrine(); s.Grid = e.Grid; s.Missed = 0; }
+        }
+        foreach (var e in entities)
+        {
+            if (!IsShrineEffect(e.Metadata) || !_effects.Add(e.Id)) continue;
+            var taken = _shrines.Where(s => NumVec2.Distance(s.Value.Grid, e.Grid) < TakeRadius).OrderBy(s => NumVec2.DistanceSquared(s.Value.Grid, e.Grid)).Select(s => s.Key).FirstOrDefault();
+            if (taken != 0) { _used.Add(taken); _shrines.Remove(taken); }
+        }
+        if (entities.Count > 0)      // an empty list is a failed read
+            foreach (var (id, s) in _shrines)
+            {
+                if (_present.Contains(id)) continue;
+                if (NumVec2.Distance(s.Grid, player) >= TakeRadius) s.Missed = 0;
+                else if (++s.Missed >= GoneAfter) { _used.Add(id); _shrines.Remove(id); }
+            }
+        for (var i = 0; i < entities.Count; i++)
+            if (!entities[i].IconComplete && _used.Contains(entities[i].Id)) entities[i] = entities[i] with { IconComplete = true };
+    }
+
     public bool TryGet(uint id, out Poe2Live.EntityDot dot) => _seen.TryGetValue(id, out dot);
 
     /// <summary>Stores what is in view or asleep (<see cref="Poe2Live.SleepingFinds"/>) and returns what is NOT in view (last-known dots).</summary>
-    public IReadOnlyList<Poe2Live.EntityDot> Update(IReadOnlyList<Poe2Live.EntityDot> entities, IReadOnlyList<Poe2Live.EntityDot> asleep, NumVec2 player, bool monsters, bool finds)
+    public IReadOnlyList<Poe2Live.EntityDot> Update(List<Poe2Live.EntityDot> entities, IReadOnlyList<Poe2Live.EntityDot> asleep, NumVec2 player, bool monsters, bool finds)
     {
         _present.Clear(); _asleep.Clear();
-        foreach (var e in entities) { _present.Add(e.Id); Store(e); }
+        foreach (var e in entities) _present.Add(e.Id);
+        WatchShrines(entities, player);
+        foreach (var e in entities) Store(e);
         foreach (var e in asleep) if (!_present.Contains(e.Id)) { _asleep.Add(e.Id); Store(e); }
         void Store(in Poe2Live.EntityDot e)
         {
             var monster = IsMonster(e);
             if (!monster && !IsFind(e)) return;
-            if (monster ? !monsters || !e.IsAlive || e.IsFriendly : !finds || e.Opened || e.IconComplete) { _seen.Remove(e.Id); return; }
+            if (monster ? !monsters || !e.IsAlive || e.IsFriendly : !finds || e.Opened || e.IconComplete || _used.Contains(e.Id)) { _seen.Remove(e.Id); return; }
             if (_seen.Count < Cap || _seen.ContainsKey(e.Id)) _seen[e.Id] = e;
         }
         if (_seen.Count == 0) return Array.Empty<Poe2Live.EntityDot>();

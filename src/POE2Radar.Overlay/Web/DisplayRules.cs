@@ -85,10 +85,12 @@ public sealed class DisplayRules
     /// <summary>
     /// The first ENABLED rule that matches the entity, or null if none (→ not drawn). Lock-free hot path:
     /// reads the volatile precompiled snapshot. The returned rule's action fields tell the caller whether
-    /// to hide or how to draw.
+    /// to hide or how to draw. A shrine's effect on a player, a shrine already used and a monster nobody can
+    /// hit are never drawn, whatever the rules match: a dot means something to kill or to go to.
     /// </summary>
     public DisplayRule? Resolve(Poe2Live.EntityDot e)
     {
+        if (e.IsUnkillable || SeenMemory.IsShrineEffect(e.Metadata) || (e.IconComplete && SeenMemory.IsShrine(e.Metadata))) return null;
         var snap = _snapshot;
         foreach (var c in snap)
             if (c.Matches(in e)) return c.Rule;
@@ -279,6 +281,30 @@ public sealed class DisplayRules
             n++;
         }
         return n > 0;
+    }
+
+    /// <summary>Points the saved stock mechanic rules at the mechanic's own path. A bare "Shrine" or "Ritual" also matched effects, daemons and
+    /// scenery. Only a rule that is still the stock one is touched: same name and match list, not aimed at anything else (monsters, say) and not
+    /// hiding. True when something changed.</summary>
+    public static bool TightenMechanics(List<DisplayRule> rules)
+    {
+        const string shrine = "Metadata/Shrines/";
+        var changed = false;
+        static bool Stock(DisplayRule r, string name) => !r.Hide && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)
+            && r.Categories.All(c => c.Equals("Object", StringComparison.OrdinalIgnoreCase) || c.Equals("Other", StringComparison.OrdinalIgnoreCase));
+        void Retarget(string name, string[] stock, string exact)
+        {
+            foreach (var r in rules.Where(r => Stock(r, name) && r.Match.Count == stock.Length && stock.All(s => r.Match.Contains(s, StringComparer.OrdinalIgnoreCase))))
+            { r.Match = new() { exact }; changed = true; }
+        }
+        // The old bare "Shrine" sits before the real shrine rule and hides it: with both, the bare one goes.
+        if (rules.Any(r => r.Enabled && r.Match.Contains(shrine)))
+            changed |= rules.RemoveAll(r => r.Enabled && !r.Hide && r.Categories.Count == 0 && r.Name == "Shrine" && r.Match is ["Shrine"]) > 0;
+        Retarget("Shrine", ["Shrine"], shrine);
+        Retarget("Ritual", ["Ritual"], "Leagues/Ritual/");
+        Retarget("Breach", ["Breach", SeenMemory.BreachPath], SeenMemory.BreachPath);
+        Retarget("Essence", ["Essence", "MiscellaneousObjects/Monolith"], "MiscellaneousObjects/Monolith");
+        return changed;
     }
 
     // ── internals ───────────────────────────────────────────────────────────

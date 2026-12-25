@@ -294,7 +294,7 @@ public sealed class ApiServer : IDisposable
                         poi = e.Poi, iconComplete = e.IconComplete, done = e.Done, opened = e.Opened, reaction = e.Reaction, friendly = e.IsFriendly, rarity = e.Rarity.ToString(),
                         mods = e.ModList, itemArt = e.ItemArt, itemName = e.ItemName,
                         x = e.Grid.X, y = e.Grid.Y, hpCur = e.HpCur, hpMax = e.HpMax,
-                        alive = e.HpMax <= 0 || e.HpCur > 0,
+                        alive = e.IsAlive, targetable = e.Targetable, aimed = e.Aimed,
                         dist = (int)Dist(e.Grid, s.Player),
                     });
                 Write(ctx, 200, JsonSerializer.Serialize(list, Json));

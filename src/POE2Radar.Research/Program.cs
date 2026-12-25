@@ -237,6 +237,9 @@ if (HasFlag(args, "--ritual-rewards"))
 if (HasFlag(args, "--tooltip-capture"))
     return RunTooltipCapture(process, reader);
 
+if (HasFlag(args, "--controller-ui"))
+    return POE2Radar.Research.ControllerUi.Run(process, reader);
+
 if (HasFlag(args, "--ritual-shop"))
     return RunRitualShop(process, reader);
 
@@ -889,6 +892,9 @@ if (HasFlag(args, "--atlas-findcur"))
 if (HasFlag(args, "--atlas-marker"))
     return RunAtlasMarker(process, reader);
 
+if (HasFlag(args, "--atlas-links"))
+    return ResolveChain(process, reader) is var (_, igsL, _, _) && igsL != 0 ? POE2Radar.Research.AtlasNavDebug.Links(reader, igsL) : 1;
+
 if (HasFlag(args, "--atlas-nav-debug"))
 {
     var (_, igsN, _, _) = ResolveChain(process, reader);
@@ -933,7 +939,7 @@ if (HasFlag(args, "--atlas-readnodes"))
     Console.WriteLine($"core: nodes={n2.Count} distinctGrid={grids} gx[{(n2.Count > 0 ? n2.Min(n => n.GridX) : 0)}..{(n2.Count > 0 ? n2.Max(n => n.GridX) : 0)}] gy[{(n2.Count > 0 ? n2.Min(n => n.GridY) : 0)}..{(n2.Count > 0 ? n2.Max(n => n.GridY) : 0)}] " +
         $"graphVerts={atlas.GraphNodeCount} gridsInGraph={n2.Count(n => atlas.GraphHas(n.Grid))} current={atlas.CurrentNodeGrid()?.ToString() ?? "?"} allTags={atlas.AllTagsResolved}");
     Console.WriteLine($"core: named={n2.Count(n => n.MapName.Length > 0)} coded={n2.Count(n => n.MapCode.Length > 0)} tagged={n2.Count(n => n.Tags.Count > 0)} hasContent={n2.Count(n => n.HasContent)} " +
-        $"accessible={n2.Count(n => n.Accessible)} completed={n2.Count(n => n.Completed)} locked={n2.Count(n => n.Locked)} fogged={n2.Count(n => n.Fogged)} foggedNamed={n2.Count(n => n.Fogged && n.MapName.Length > 0)} foggedTagged={n2.Count(n => n.Fogged && n.Tags.Count > 0)}");
+        $"accessible={n2.Count(n => n.Accessible)} completed={n2.Count(n => n.Completed)} corrupted={n2.Count(n => n.Corrupted)} fogged={n2.Count(n => n.Fogged)} foggedNamed={n2.Count(n => n.Fogged && n.MapName.Length > 0)} foggedTagged={n2.Count(n => n.Fogged && n.Tags.Count > 0)}");
     foreach (var n in n2.Where(n => n.Fogged && n.Tags.Count > 0).Take(8).Concat(n2.Where(n => n.Fogged && n.Tags.Count == 0).Take(4)))
         Console.WriteLine($"  fog grid={n.Grid} status=0x{n.Status:X2} map='{n.MapName}' ({n.MapCode}) tags=[{string.Join(", ", n.Tags)}]");
     return 0;

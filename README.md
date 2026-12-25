@@ -1,5 +1,7 @@
 # PoE2 Round Radar Plus
 
+[![CI](https://github.com/jbar2797/POE2Overlay/actions/workflows/ci.yml/badge.svg)](https://github.com/jbar2797/POE2Overlay/actions/workflows/ci.yml)
+
 An external, read-only **map/radar overlay for Path of Exile 2**.
 
 It attaches to the PoE2 client, reads game state directly out of process memory (no injection, no
@@ -9,15 +11,14 @@ information: it never sends a key or a click to the game.
 > ⚠️ **Use at your own risk.** This reads another process's memory, which may violate Path of Exile's
 > Terms of Service and could put your account at risk. This is a personal/educational tool — you are responsible for how you use it.
 
-## About this fork
+## About this project
 
-**PoE2 Round Radar Plus** is the new name of this fork, since 0.24.0. The repository, the exe and the zip keep the name POE2Radar.
+**PoE2 Round Radar Plus** is the name of the program since 0.24.0. The repository is POE2Overlay; the exe and the zip keep the name POE2Radar.
 
-This repository is a fork of [Sikaka/POE2Radar](https://github.com/Sikaka/POE2Radar). All credit
-for the original overlay goes to its authors; this fork keeps the upstream history and tracks it as
-the `upstream` remote. Releases linked below are this fork's own builds (starting at v0.19.0) and
-include the changes listed here; the in-app update check also points at this fork. Everything added
-stays read-only: nothing in this fork writes to game memory.
+This is an independent project. It started from [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar) 0.26.0, itself a fork of
+[Sikaka/POE2Radar](https://github.com/Sikaka/POE2Radar), and keeps their history; credit for that work goes to its authors. It no
+longer follows either of them: releases and the in-app update check are this repository's own. Everything stays read-only: nothing here
+writes to game memory.
 
 What changed in each version is in the [changelog](CHANGELOG.md).
 
@@ -140,7 +141,7 @@ Fixes and additions so far:
 ## Download (no build required)
 
 Grab the latest **`POE2Radar-vX.Y.Z-win-x64.zip`** from the
-[Releases page](https://github.com/Polatto/POE2Radar/releases), unzip, and run `POE2Radar.Overlay.exe`
+[Releases page](https://github.com/jbar2797/POE2Overlay/releases), unzip, and run `POE2Radar.Overlay.exe`
 **as Administrator** (reading another process's memory requires it) with PoE2 already running.
 The build is self-contained — no .NET install needed.
 
@@ -168,6 +169,8 @@ Hotkeys: **F9** quits; **F3** opens the control panel; **F2** checks the price o
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the
 hovered tile and sets a route start/end. All other settings live in the dashboard (no calibration
 hotkeys, to avoid accidental presses).
+
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Diagnostics / reporting a bug
 

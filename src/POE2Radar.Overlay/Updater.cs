@@ -19,7 +19,7 @@ public sealed class Updater
     public enum Step { Idle, Downloading, Installed, Failed }
     public sealed record Release(string Version, string Url, string? Zip, string? Sha256, long Size);
 
-    private const string Repo = "Polatto/POE2Radar", ExeInZip = "POE2Radar.Overlay.exe", PreviousSuffix = ".previous.exe";
+    private const string Repo = "jbar2797/POE2Overlay", ExeInZip = "POE2Radar.Overlay.exe", PreviousSuffix = ".previous.exe";
     private const long MaxSize = 300L << 20;
     public static readonly string ReleasesPage = $"https://github.com/{Repo}/releases";
 
@@ -48,9 +48,13 @@ public sealed class Updater
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("POE2Radar-UpdateCheck");
     }
 
-    /// <summary>For the running program. A development build (not the single-file exe) and a "….previous.exe" are never replaced.</summary>
+    /// <summary>Whether the release workflow made this exe (-p:ReleaseBuild=true). A build of your own carries the same version number, so the
+    /// number alone can't tell that the next release would throw its changes away.</summary>
+    public static bool IsRelease => Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().Any(a => a is { Key: "ReleaseBuild", Value: "true" });
+
+    /// <summary>For the running program. Only a release replaces itself: never a build of your own, nor a "….previous.exe".</summary>
 #pragma warning disable IL3000   // the empty Location is exactly what tells a single-file exe apart
-    public static Updater ForThisProgram() => new(Environment.ProcessPath is { } p && Assembly.GetExecutingAssembly().Location.Length == 0
+    public static Updater ForThisProgram() => new(IsRelease && Environment.ProcessPath is { } p && Assembly.GetExecutingAssembly().Location.Length == 0
                                                   && !p.EndsWith(PreviousSuffix, StringComparison.OrdinalIgnoreCase) ? p : null);
 #pragma warning restore IL3000
 
@@ -73,6 +77,7 @@ public sealed class Updater
             using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/latest");
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
             using var res = await _http.SendAsync(req, limit.Token).ConfigureAwait(false);
+            if (res.StatusCode == System.Net.HttpStatusCode.NotFound) { _newer = null; return false; }   // nothing released yet
             res.EnsureSuccessStatusCode();
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false));
             var r = doc.RootElement;

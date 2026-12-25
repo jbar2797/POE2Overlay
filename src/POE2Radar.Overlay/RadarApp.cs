@@ -69,7 +69,8 @@ public sealed class RadarApp : IDisposable
     // smooth pan) PLUS the world-walk's baked position as a fallback when that read is rejected (stale/freed
     // element scrolled off-screen, or garbage) — without the fallback those bad reads streaked lines.
     private readonly record struct AtlasPoint(nint El, float Bx, float By);
-    private sealed record AtlasAutoSpec(IReadOnlyList<AtlasPoint> Points, string? Color, int Hops);
+    // Hops < 0 = a side leg of the next spec's route (no number). Stops = the maps to finish first, in order.
+    private sealed record AtlasAutoSpec(IReadOnlyList<AtlasPoint> Points, string? Color, int Hops, IReadOnlyList<AtlasPoint>? Stops = null);
     // Expedition boat -> unrevealed islands of its 16x16 block; Labels[i] = rumour or null (fog label already shows it).
     private sealed record AtlasBoatSpec(AtlasPoint Anchor, IReadOnlyList<AtlasPoint> Islands, IReadOnlyList<string?> Labels);
     private sealed record AtlasRender(bool Open, IReadOnlyList<AtlasMark> Marks, AtlasPoint? Start, AtlasPoint? End, IReadOnlyList<AtlasPoint>? Route, AtlasPoint? Current, IReadOnlyList<AtlasAutoSpec> AutoRoutes, IReadOnlyList<AtlasBoatSpec> Boats)
@@ -100,9 +101,9 @@ public sealed class RadarApp : IDisposable
     //    Runeforge. Built on the world thread (panel read + ladder aggregation), read by the render thread.
     //    ExchangeRow is defined in RenderContext.cs so the ctx can carry it directly. ──
     private sealed record ExchangeRender(bool Open, IReadOnlyList<ExchangeRow> Offered, IReadOnlyList<ExchangeRow> Wanted,
-        string Summary, int HaveQty, string FillNote, float PanelX, float PanelY, bool Collapsed)
+        string Summary, int HaveQty, string FillNote, Box Panel, bool Collapsed)
     {
-        public static readonly ExchangeRender Closed = new(false, Array.Empty<ExchangeRow>(), Array.Empty<ExchangeRow>(), "", 0, "", 0f, 0f, false);
+        public static readonly ExchangeRender Closed = new(false, Array.Empty<ExchangeRow>(), Array.Empty<ExchangeRow>(), "", 0, "", default, false);
     }
     private volatile ExchangeRender _exchangeRender = ExchangeRender.Closed;
 
@@ -127,6 +128,9 @@ public sealed class RadarApp : IDisposable
     private DateTime _nextLootScanUtc = DateTime.MinValue;        // world-thread scan throttle
     private const int LootScanThrottleMs = 200;                  // re-scan the UI tree ~5×/s (cheap, pruned)
     private readonly GroundHover _groundHover = new();
+    // The mouse points at nothing in controller mode, so what depends on it falls back to always showing. World thread writes, render reads.
+    private volatile bool _controllerMode;
+    private bool PriceOnHoverOnly => _settings.GroundItems.OnlyOnHover && !_controllerMode;
     private readonly List<LootTagLabel> _lootTagFrame = new();   // render-thread scratch (rebuilt per frame)
 
     // ── Hover price: the item under the cursor in an item UI (inventory/stash/vendor). Scanned at world
@@ -137,6 +141,10 @@ public sealed class RadarApp : IDisposable
         string Text, string Sub, bool Highlight);
     private sealed record HoverPriceRender(HoverPriceSpec Spec);  // reference wrapper (nullable struct can't be volatile)
     private volatile HoverPriceRender? _hoverPrice;               // null = nothing priced under the cursor
+    private sealed record HoveredSlot(Box Slot);
+    private volatile HoveredSlot? _hoveredItem;                  // any item under the cursor, priced or not: its tooltip is open
+    private volatile Box[] _gameWindows = [];                    // the game's open windows: the panels keep off them
+    private long _nextWindowScan;
     private DateTime _nextHoverScanUtc = DateTime.MinValue;
     private const int HoverScanThrottleMs = 120;                 // ~8×/s (pruned visible-tree walk)
     private HoverPriceLabel? _hoverFrame;                        // render-thread scratch (this frame's bar, if any)
@@ -203,6 +211,7 @@ public sealed class RadarApp : IDisposable
     private int _bossRescans;                               // world only: per-area "Map Boss" landmark re-scan budget
     // Per-area memory of rares/uniques, breaches and rare chests (RememberRareUnique, RememberFinds). World only.
     private readonly SeenMemory _seen = new();
+    private readonly Diagnostics.StepGuard _steps;                  // world only: one failing feature must not freeze the map
     private IReadOnlyList<Poe2Live.EntityDot> _asleep = Array.Empty<Poe2Live.EntityDot>();   // breaches/chests the game has not switched on
     private long _asleepAt;                                 // next read of that list (Stopwatch ticks): it is long and nothing in it moves
     // What it remembers that is NOT in this tick's entity list (published in the snapshot; world only).
@@ -239,6 +248,7 @@ public sealed class RadarApp : IDisposable
 
     private uint _areaHash;        // render thread: live area hash (RadarState + zone-load draw gate)
     private nint _gameHwnd;
+    private volatile float _uiMargin;   // empty pixels at each side of the game's interface (UiLayout); read every frame
     private volatile bool _shutdown;
 
     private DateTime _nextPathKeyAt = DateTime.MinValue;
@@ -311,6 +321,7 @@ public sealed class RadarApp : IDisposable
 
     public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot, PanelWindow? panel = null, Updater? updater = null, bool justUpdated = false)
     {
+        _steps = new(part => ShowToast($"{part} stopped working. The rest of the radar goes on.", 8000));
         _panel = panel; _updater = updater ?? Updater.ForThisProgram(); _justUpdated = justUpdated;
         _process = process;
         _reader = reader;
@@ -325,9 +336,10 @@ public sealed class RadarApp : IDisposable
         _liveRender = new Poe2Live(_readerRender, gameStateSlot);
         _readerApi = new MemoryReader(process);
         _liveApi = new Poe2Live(_readerApi, gameStateSlot);
-        _atlas = new Poe2Atlas(reader);
-        _runeforge = new Poe2Runeforge(reader);   // world-thread reader stack
-        _exchange = new Poe2CurrencyExchange(reader); // world-thread reader stack (same as _runeforge)
+        UiLayout.Locate(reader);   // a scan of the game's code: here, so that no loop has to wait for it
+        _atlas = new Poe2Atlas(reader, _live.Ui);
+        _runeforge = new Poe2Runeforge(reader, _live.Ui);   // world-thread reader stack
+        _exchange = new Poe2CurrencyExchange(reader, _live.Ui); // world-thread reader stack (same as _runeforge)
         _window = OverlayWindow.Create();
         _renderer = new OverlayRenderer(_window);
         // Clicking a legend row toggles that landmark in the path selection. Purely local UI — the
@@ -628,6 +640,13 @@ public sealed class RadarApp : IDisposable
             }
             _settings.SuppliesRuleV1 = true; _settings.Save();
         }
+        // One-time, after the ones above (they look for the old terms).
+        if (!_settings.ExactMechanicRulesV1)
+        {
+            var rules = _displayRules.All.ToList();
+            if (DisplayRules.TightenMechanics(rules)) { _displayRules.Replace(rules); Console.WriteLine("Display rules: mechanics match their own path."); }
+            _settings.ExactMechanicRulesV1 = true; _settings.Save();
+        }
         // One-time: broaden the ground-item categories from the old 4 to the full high-value set (now that
         // non-uniques actually price + draw). Only replaces the EXACT old default, so a custom set is kept.
         if (!_settings.GroundDefaultsV2)
@@ -812,7 +831,7 @@ public sealed class RadarApp : IDisposable
             {
                 frameSw.Restart();
                 if (_gameHwnd == 0) _gameHwnd = OverlayNative.FindWindowForProcess(_process.ProcessId);
-                if (_gameHwnd != 0) { _window.TrackGameWindow(_gameHwnd); Diagnostics.RadarLog.NoteGameWindow(_window.Width, _window.Height); }
+                if (_gameHwnd != 0) { _window.TrackGameWindow(_gameHwnd); _uiMargin = UiLayout.Read(_readerRender, _window.Width, _window.Height).Margin; Diagnostics.RadarLog.NoteGameWindow(_window.Width, _window.Height, (int)_uiMargin); }
                 if (!_window.PumpMessages()) break;
                 Tick();
 
@@ -1120,13 +1139,13 @@ public sealed class RadarApp : IDisposable
             }
         }
         // Pin anchor: the exchange panel's screen rect (read live on its own element) so the renderer can
-        // place the card at the panel's top-left. Falls back to (0,0) → renderer uses its default corner.
-        float panelX = 0f, panelY = 0f;
-        if (book.PanelAddr != 0 && _live.TryUiElementRect(book.PanelAddr, _window.Width, _window.Height, out var px, out var py, out _, out _))
-        { panelX = px; panelY = py; }
+        // place the card next to it. An empty box → renderer uses its default corner.
+        var panel = default(Box);
+        if (book.PanelAddr != 0 && _live.TryUiElementRect(book.PanelAddr, _window.Width, _window.Height, out var px, out var py, out var pw, out var ph, rescale: _controllerMode))
+            panel = new Box(px, py, pw, ph);
 
         _exchangeRender = new ExchangeRender(true, offered, wanted, string.Join(" · ", parts), haveQty, fillNote,
-            panelX, panelY, _settings.CurrencyExchange.Collapsed);
+            panel, _settings.CurrencyExchange.Collapsed);
     }
 
     private double _ritualFee = 0.1;      // share of the price the game asks to defer; passives change it, so it is learned from the window
@@ -1174,7 +1193,7 @@ public sealed class RadarApp : IDisposable
     private IReadOnlyList<RitualLabel>? VisibleRitualLabels(RitualRender rit)
     {
         if (!rit.Open) return null;
-        if (!OverlayNative.GetCursorPos(out var pt)) return rit.Labels;
+        if (_controllerMode || !OverlayNative.GetCursorPos(out var pt)) return rit.Labels;
         var (cx, cy) = ScreenToClientPoint(pt);
         bool On(float x, float y, float w, float h) => cx >= x && cx < x + w && cy >= y && cy < y + h;
         return rit.Tiles.Any(t => On(t.X, t.Y, t.W, t.H)) ? rit.Labels.Where(l => On(l.X, l.Y, l.W, l.H)).ToList() : rit.Labels;
@@ -1193,7 +1212,7 @@ public sealed class RadarApp : IDisposable
         var cfg = _settings.GroundItems;
         var enabled = cfg.Categories is { Count: > 0 }
             ? new HashSet<string>(cfg.Categories, StringComparer.OrdinalIgnoreCase) : null;
-        if (!cfg.Enabled || !cfg.AnchorValuesToTags || !_priceBook.IsLoaded || (enabled is null && !cfg.OnlyOnHover))
+        if (!cfg.Enabled || !cfg.AnchorValuesToTags || !_priceBook.IsLoaded || (enabled is null && !PriceOnHoverOnly))
         {
             if (!ReferenceEquals(_lootTags, LootTagRender.Empty)) _lootTags = LootTagRender.Empty;
             return;
@@ -1231,7 +1250,7 @@ public sealed class RadarApp : IDisposable
             var pr = _priceBook.TryByName(text) ?? _priceBook.TryByName(StripCount(text));
             if (pr is not { } p) continue;
             var group = CategoryGroup(p.Category);
-            if (!cfg.OnlyOnHover && (!enabled!.Contains(group) || p.Exalted < GroundFloor(group))) continue;   // category off, or below its value floor
+            if (!PriceOnHoverOnly && (!enabled!.Contains(group) || p.Exalted < GroundFloor(group))) continue;   // category off, or below its value floor
             // Low-listing confidence: a price backed by fewer than MinQuantity live listings is flagged
             // with a "?" rather than hidden (0 volume = no data, not low confidence — see LowConfidence).
             var value = _priceBook.Format(p.Exalted, p.Name);
@@ -1252,6 +1271,7 @@ public sealed class RadarApp : IDisposable
         if (!cfg.Enabled || !_priceBook.IsLoaded)
         {
             if (_hoverPrice != null) _hoverPrice = null;
+            if (_hoveredItem != null) _hoveredItem = null;
             return;
         }
         var now = DateTime.UtcNow;
@@ -1259,9 +1279,10 @@ public sealed class RadarApp : IDisposable
         _nextHoverScanUtc = now.AddMilliseconds(HoverScanThrottleMs);
 
         // Cursor in overlay-client pixels (same space as TryUiElementRect); only while PoE2 is foreground.
-        if (GetForegroundWindow() != _gameHwnd || !OverlayNative.GetCursorPos(out var pt)) { _hoverPrice = null; return; }
+        if (GetForegroundWindow() != _gameHwnd || !OverlayNative.GetCursorPos(out var pt)) { _hoverPrice = null; _hoveredItem = null; return; }
         var (cx, cy) = ScreenToClientPoint(pt);
         var hov = _live.ReadHoveredItem(inGameState, _window.Width, _window.Height, cx, cy);
+        _hoveredItem = hov is { } on && !_controllerMode ? new HoveredSlot(new Box(on.BoxX, on.BoxY, on.BoxW, on.BoxH)) : null;
         if (hov is not { } h) { _hoverPrice = null; return; }
 
         // Ritual tribute shop: each priced tile already carries its own value chip (UpdateRitualRewards ran
@@ -1294,6 +1315,16 @@ public sealed class RadarApp : IDisposable
 
         _hoverPrice = new HoverPriceRender(new HoverPriceSpec(
             h.BoxX, h.BoxY, h.BoxW, h.BoxH, text, sub, highlight));
+    }
+
+    /// <summary>Which of the game's windows are open and where, four times a second. World thread.</summary>
+    private void UpdateGameWindows(nint inGameState)
+    {
+        var now = Environment.TickCount64;
+        if (now < _nextWindowScan) return;
+        _nextWindowScan = now + 250;
+        float w = _window.Width, h = _window.Height;
+        _gameWindows = _live.TallElements(inGameState, w, h).Select(e => new Box(e.X, e.Y, e.W, e.H)).Where(b => PanelLayout.IsWindow(b, w, h)).Distinct().ToArray();
     }
 
     /// <summary>Strip a leading "&lt;count&gt;x " from a stack tag ("5x Chaos Orb" → "Chaos Orb") so the name
@@ -2186,7 +2217,7 @@ public sealed class RadarApp : IDisposable
                 if (!_liveRender.TryUiElementRect(s.El, _window.Width, _window.Height, out var rx, out var ry, out var rw, out var rh, requireFirstLine: s.TagText)) continue;
                 _lootTagFrame.Add(new LootTagLabel(rx, ry, rw, rh, s.Value, s.Highlight));
             }
-            if (_settings.GroundItems.OnlyOnHover) { groundCursor = (-1f, -1f); if (OverlayNative.GetCursorPos(out var gp)) groundCursor = ScreenToClientPoint(gp); }
+            if (PriceOnHoverOnly) { groundCursor = (-1f, -1f); if (OverlayNative.GetCursorPos(out var gp)) groundCursor = ScreenToClientPoint(gp); }
             if (groundCursor is { } gc) _groundHover.Keep(_lootTagFrame, gc.Item1, gc.Item2, OverlayNative.GetAsyncKeyState(0x01) < 0, snap.AreaHash);
 
             // Hover price bar: the world scan resolved the tooltip's content box (aligned + placed by the
@@ -2237,7 +2268,7 @@ public sealed class RadarApp : IDisposable
                     {
                         var pl = new List<NumVec2>(spec.Points.Count);
                         foreach (var p in spec.Points) pl.Add(Pt(p));
-                        if (pl.Count >= 2) atlasAutoRoutes.Add(new AtlasRouteInfo(pl, spec.Color, spec.Hops));
+                        if (pl.Count >= 2) atlasAutoRoutes.Add(new AtlasRouteInfo(pl, spec.Color, spec.Hops, spec.Stops?.Select(Pt).ToList()));
                     }
                 }
                 if (ar.Boats is { Count: > 0 } && _settings.AtlasShowBoatLinks)
@@ -2322,6 +2353,7 @@ public sealed class RadarApp : IDisposable
             Active: drawActive,
             WindowWidth: _window.Width,
             WindowHeight: _window.Height,
+            UiMargin: _uiMargin,
             PlayerGrid: player,
             PlayerWorld: playerWorld,
             Map: map,
@@ -2415,8 +2447,9 @@ public sealed class RadarApp : IDisposable
             ExchangeSummary: ex.Open ? ex.Summary : null,
             ExchangeHaveQty: ex.Open ? ex.HaveQty : 0,
             ExchangeFillNote: ex.Open ? ex.FillNote : null,
-            ExchangePanelX: ex.Open ? ex.PanelX : 0f,
-            ExchangePanelY: ex.Open ? ex.PanelY : 0f,
+            ExchangePanel: ex.Open ? ex.Panel : default,
+            GameWindows: _gameWindows,
+            HoveredItem: _hoveredItem?.Slot,
             ExchangeCollapsed: ex.Open && ex.Collapsed,
             Temple: _templeView,
             PriceText: _priceBook.Format,
@@ -2478,6 +2511,7 @@ public sealed class RadarApp : IDisposable
         _terrain ??= _live.Terrain(areaInstance);
         RefreshTerrainIfChanged(areaInstance, areaCode);
         _entities = _live.Entities(areaInstance, localPlayer);
+        WarnIfMonsterReadsBroke();
         // Drop the local player's own entity — it lives in the AwakeEntities map like any
         // other Player, but the dedicated center blip already represents "you" (gated by
         // ShowPlayerBlip). Without this, a Player-category dot renders at map-center even with
@@ -2491,7 +2525,7 @@ public sealed class RadarApp : IDisposable
             _entities.RemoveAll(e => e.Address == localPlayer || (culling && _hidden.IsHidden(e.Metadata)));
         // Accumulate any newly-seen monster mod ids into the persistent catalog (debounced write)
         // so the dashboard rule editor can offer them and they survive restarts / new content.
-        _modCatalog.Observe(_entities);
+        _steps.Run("Monster mods", () => _modCatalog.Observe(_entities));
         var nowTicks = System.Diagnostics.Stopwatch.GetTimestamp();
         if (!_settings.RememberFinds) _asleep = Array.Empty<Poe2Live.EntityDot>();
         else if (nowTicks >= _asleepAt) { _asleep = _live.SleepingFinds(areaInstance); _asleepAt = nowTicks + System.Diagnostics.Stopwatch.Frequency / 3; }
@@ -2543,53 +2577,66 @@ public sealed class RadarApp : IDisposable
         // Decide which mobs get an HP bar + their style ONCE here (rule resolve + colour parse) —
         // the per-render-frame path then only re-reads position/HP for this small set. Returns a fresh
         // immutable list so the render thread can read it lock-free off the published snapshot.
-        var hpSpecs = BuildHpSpecs();
+        var hpSpecs = new List<HpBarSpec>();
+        _steps.Run("Health bars", () => hpSpecs = BuildHpSpecs());
+
+        if (_live.ControllerMode(inGameState) is var controller && controller != _controllerMode)
+        {
+            _controllerMode = controller;
+            Console.WriteLine($"\n[ui] the game switched to {(controller ? "controller" : "mouse and keyboard")} mode");
+        }
 
         // Resolve + price unique ground drops (art basename → name + ex value) for the loot overlay.
-        _priceBook.RefreshIfDue();
+        _steps.Run("Price list", _priceBook.RefreshIfDue);
         _priceBook.Unit = Pricing.PriceBook.NormalizeUnit(_settings.HoverPrice.PriceUnit);   // display unit for every chip
         _tradeGems.Enabled = _settings.Monoliths.TradeGemPrices;   // off → queue drains, nothing new is requested
-        var itemLabels = BuildItemLabels();
+        var itemLabels = new List<ItemLabelSpec>();
+        _steps.Run("Ground prices", () => itemLabels = BuildItemLabels());
 
         // Atlas F10 route — ReadNodes is cheap when the atlas is closed (it gates on the atlas
         // panel's visible bit before any whole-tree scan), so this is safe each world tick. Publishes
         // its own _atlasRender bundle.
-        UpdateAtlas(inGameState);
+        _steps.Run("Atlas", () => UpdateAtlas(inGameState), () => { _atlasRender = AtlasRender.Closed; _builtAtlasOnce = false; _lastAtlasSig = 0; });
 
         // Rune-crafting reward prices — cheap when the panel is closed (the fingerprint walk bails at the
         // visible-gate step). Publishes its own _runeRender bundle.
-        UpdateRuneforge(inGameState);
-        UpdateRitualRewards(inGameState);
+        _steps.Run("Runeforge prices", () => UpdateRuneforge(inGameState), () => _runeRender = RuneRender.Closed);
+        _steps.Run("Ritual guide", () => UpdateRitualRewards(inGameState), () => _ritualRender = RitualRender.Closed);
 
         // Currency Exchange (Kalguur market) order book — cheap when the panel is closed (the reader returns
         // Book.Closed without resolving). Publishes its own _exchangeRender bundle.
-        UpdateCurrencyExchange(inGameState);
-        UpdateTemple(inGameState);
+        _steps.Run("Currency Exchange", () => UpdateCurrencyExchange(inGameState), () => _exchangeRender = ExchangeRender.Closed);
+        _steps.Run("Temple guide", () => UpdateTemple(inGameState), () => _templeView = null);
 
         // Loot-tag value chips — throttled, invisible-subtree-pruned UI scan; matches tag text → price.
         // Publishes its own _lootTags bundle (render thread re-reads each tag's live rect).
-        UpdateLootTags(inGameState);
+        _steps.Run("Loot prices", () => UpdateLootTags(inGameState), () => _lootTags = LootTagRender.Empty);
 
         // Hover price — the item under the cursor in an item UI (inventory/stash/vendor), priced + published
         // as a spec the render thread anchors beside the game tooltip (its rect re-read live).
-        UpdateHoverPrice(inGameState);
+        _steps.Run("Item prices", () => UpdateHoverPrice(inGameState), () => { _hoverPrice = null; _hoveredItem = null; });
+        _steps.Run("Game windows", () => UpdateGameWindows(inGameState), () => _gameWindows = []);
 
         // Runeshape monolith rewards — resolve each in-world monolith device + price its offered rewards
         // (area-wide, before the panel is opened). Publishes its own _monoRender bundle.
-        UpdateMonoliths(areaInstance, areaLevel, areaHash);
-        UpdateEssences(areaInstance, areaHash);
+        _steps.Run("Monoliths", () => UpdateMonoliths(areaInstance, areaLevel, areaHash), () => _monoRender = MonolithRender.Empty);
+        _steps.Run("Essences", () => UpdateEssences(areaInstance, areaHash), () => _essRender = EssenceRender.Empty);
         // Grand Expedition route planner — only does work in an area with an ExpeditionDetonator; recomputes the
         // plan only when its inputs change. Publishes its own _expPlanRender bundle.
-        UpdateExpeditionPlanner(inGameState, areaHash, areaCode, player, areaLevel);
+        _steps.Run("Expedition planner", () => UpdateExpeditionPlanner(inGameState, areaHash, areaCode, player, areaLevel), () => { _expPlanRender = ExpPlanRender.Empty; _expPlanInputs = null; });
 
 
         // Rebuild the unified navigation-target list (tiles + entity POIs) for this tick.
-        _navTargets = BuildNavTargets(player);
+        // If it fails in a new area, the old area's targets and selection go (entity ids repeat between areas) and the area counts as
+        // entered on the first pass that works, so its automatic routes are not lost.
+        var newArea = areaInstance != _navTargetsArea; var targetsBuilt = false;
+        _steps.Run("Map targets", () => { _navTargets = BuildNavTargets(player); targetsBuilt = true; },
+            () => { if (newArea) { _navTargets = new(); LeaveArea(); } });
 
         // On a zone change: drop the (now-stale) selection, then apply the persistent
         // auto-nav patterns against the new zone's targets. Keyed off the AreaInstance
         // address (a fresh object per area), same signal the per-area caches use.
-        if (areaInstance != _navTargetsArea)
+        if (newArea && targetsBuilt)
         {
             _navTargetsArea = areaInstance;
             OnAreaChanged(areaHash, areaCode);
@@ -2605,7 +2652,7 @@ public sealed class RadarApp : IDisposable
         // Per-tick route maintenance (draw-only, NO A* on this thread). For each selected
         // target: cheaply advance its cursor; fire a BACKGROUND replan only on a real trigger.
         // Then drain finished routes and rebuild _selectedPaths from the trackers' cursors.
-        MaintainRoutes(player);
+        _steps.Run("Routes", () => MaintainRoutes(player));
 
         // Selection snapshot + legend are render inputs that change only with the selection /
         // nav-target list — rebuild them here (30 Hz) rather than every render frame.
@@ -2616,6 +2663,19 @@ public sealed class RadarApp : IDisposable
         _world = new WorldSnapshot(true, areaHash, areaLevel, areaCode, _charLevel,
             _entities, _landmarks, _terrain, hpSpecs, itemLabels, _selectedPaths, _legend, _selectedSnapshot,
             _remembered);
+    }
+
+    private bool _toldMonsterReads;
+
+    /// <summary>Says it once when a game patch moved what tells a living enemy from the rest, instead of leaving a map that looks fine and isn't.</summary>
+    private void WarnIfMonsterReadsBroke()
+    {
+        var reads = _live.MonsterReads;
+        if (_toldMonsterReads || !(reads.FlagBroken || reads.HealthBroken)) return;
+        _toldMonsterReads = true;
+        Console.Error.WriteLine($"[monsters] readings moved, probably a game patch: health {(reads.HealthBroken ? "WRONG (Poe2.Life)" : "ok")}, "
+            + $"targetable flag {(reads.FlagBroken ? "WRONG (Poe2.Targetable)" : "ok")}. Showing every monster until the offsets are updated.");
+        ShowToast("The game changed: enemy dots may be wrong until the radar is updated.", 12000);
     }
 
     /// <summary>
@@ -2774,7 +2834,7 @@ public sealed class RadarApp : IDisposable
         // User-enabled value categories (group keys). Empty ⇒ nothing shows.
         var enabled = cfg.Categories is { Count: > 0 }
             ? new HashSet<string>(cfg.Categories, StringComparer.OrdinalIgnoreCase) : null;
-        if (enabled is null && !cfg.OnlyOnHover) return labels;
+        if (enabled is null && !PriceOnHoverOnly) return labels;
         foreach (var e in _entities)
         {
             // Needs at least an art (uniques) or a rendered name (everything else) to resolve.
@@ -2795,7 +2855,7 @@ public sealed class RadarApp : IDisposable
                 : (e.ItemName is { Length: > 0 } nm ? _priceBook.TryByName(nm) : null);
             if (lookup is not { } pr) continue;
             var group = CategoryGroup(pr.Category);
-            if (!cfg.OnlyOnHover && (!enabled!.Contains(group) || pr.Exalted < GroundFloor(group))) continue;   // category off, or below its value floor
+            if (!PriceOnHoverOnly && (!enabled!.Contains(group) || pr.Exalted < GroundFloor(group))) continue;   // category off, or below its value floor
             if (!_live.TryBarComponents(e.Address, out var render, out _)) continue;
             // Reveal the NAME only for an UNIDENTIFIED unique (the game's tag hides it). Everything else —
             // identified uniques, currency, runes, essences, … — draws a value-only chip over the drop.
@@ -3022,10 +3082,11 @@ public sealed class RadarApp : IDisposable
     private void AtlasRoutePick()
     {
         if (_inGameStateForApi == 0 || !GetCursorPos(out var pt)) { Console.WriteLine("\n[atlas route] not in game."); return; }
-        // Invert the shared projection: for screen = relPos × scale (offset/shear/persp = 0), relPos = screen/scale.
+        // Invert the shared projection (shear/persp = 0), from the overlay's own corner and the edge of the game's interface.
+        var (px, py) = ScreenToClientPoint(new OverlayNative.POINT { X = pt.X, Y = pt.Y });
         var proj = AtlasProjection();
         double scaleX = Math.Abs(proj[0]) > 1e-6 ? proj[0] : 1, scaleY = Math.Abs(proj[4]) > 1e-6 ? proj[4] : 1;
-        double curX = pt.X / scaleX, curY = pt.Y / scaleY; // cursor in canvas/relPos units
+        double curX = (px - _uiMargin) / scaleX, curY = py / scaleY; // cursor in canvas/relPos units
 
         Poe2Atlas.AtlasNodeLive? bestIn = null, bestAny = null; double bdIn = 1e18, bdAny = 1e18;
         foreach (var n in _atlas.ReadNodes(_inGameStateForApi))
@@ -3065,16 +3126,16 @@ public sealed class RadarApp : IDisposable
     }
 
     /// <summary>The atlas projection, derived LIVE from the game window height and live atlas zoom:
-    /// screen = relPos × (UIscale×zoom), UIscale = winH/1600. Pure uniform scale, NO offset — relPos
-    /// already has pan baked in and the canvas origin sits at screen (0,0) (the long-proven 1080p default
-    /// was scale≈0.572 / offset 0). This is what lines up at any resolution with no hand-calibration.
+    /// screen = relPos × (UIscale×zoom), UIscale = winH/1600. Pure uniform scale from the left edge of the
+    /// game's interface (UiLayout margin: 0 up to 2.4:1); relPos already has pan baked in (the long-proven
+    /// 1080p default was scale≈0.572 / offset 0). This is what lines up at any resolution with no hand-calibration.
     /// The node position is the upper-left of a standard 40×40 icon. Center the overlay on that icon.</summary>
     private double[] AtlasProjection()
     {
         float uiScale = _window.Height > 0 ? _window.Height / 1600f : 1080f / 1600f;
         float scale = uiScale * (_atlasZoom > 0.01f ? _atlasZoom : 0.85f);
         float center = 20f * scale;
-        return new double[] { scale, 0, center, 0, scale, center, 0, 0 };
+        return new double[] { scale, 0, _uiMargin + center, 0, scale, center, 0, 0 };
     }
 
     // ── Unified navigation-target selection (draw-only guidance, multi-select). ──────────────
@@ -3180,6 +3241,19 @@ public sealed class RadarApp : IDisposable
 
     /// <summary>The Vaal Ruins with the Temple Console: the waygate is a few steps away, so no route starts on its own (F6 still picks it).</summary>
     private const string TempleHub = "IncursionHubEndgame";
+
+    /// <summary>Saves what was selected in the area we left and clears it, before the new area's targets are known.</summary>
+    private void LeaveArea()
+    {
+        lock (_navLock)
+        {
+            if (_selectionAreaHash == 0) return;   // already left
+            RememberZoneSelection(_selectionAreaHash, _selectedIds);
+            _selectedIds.Clear();
+            _selectionAreaHash = 0;
+        }
+        _selectedPaths = new List<SelectedPath>();
+    }
 
     /// <summary>Zone change: remember the leaving zone's selection (by its instance hash), then either
     /// RESTORE the selection we previously had for the zone we're entering (so a town round-trip keeps
@@ -3743,8 +3817,8 @@ public sealed class RadarApp : IDisposable
                     marks = arn.Marks.Count,
                     navMarks = arn.Marks.Count(m => m.Nav),
                     current = arn.Current != null,
-                    autoRoutes = arn.AutoRoutes.Count,
-                    hops = arn.AutoRoutes.Select(r => r.Hops).ToArray(),
+                    autoRoutes = arn.AutoRoutes.Count(r => r.Hops >= 0),
+                    hops = arn.AutoRoutes.Where(r => r.Hops >= 0).Select(r => r.Hops).ToArray(),
                     f10Route = arn.Route?.Count ?? 0,
                 } : null,
             },
@@ -3782,8 +3856,10 @@ public sealed class RadarApp : IDisposable
                     accessible = n.Accessible, completed = n.Completed, kind = n.Kind,
                     x = (int)n.X, y = (int)n.Y, map = n.MapName, tags = n.Tags,
                     island = n.IsExpeditionIsland, expeditionArea = n.IsExpeditionArea, areaId = n.EndgameRowId, code = n.MapCode,
-                    rumour = n.Rumour, revealed = n.Revealed,
+                    rumour = n.Rumour, revealed = n.Revealed, grid = new[] { n.GridX, n.GridY },
                 }),
+            // Beams from a map to the locked map it helps open.
+            links = _atlas.Links.Select(l => new { from = new[] { l.From.X, l.From.Y }, to = new[] { l.To.X, l.To.Y }, kind = l.Kind }),
         };
     }
 
@@ -3988,7 +4064,7 @@ public sealed class RadarApp : IDisposable
         double cxSum = 0, cySum = 0; int onCount = 0; float vw = _window.Width, vh = _window.Height; const float vm = 80f;
         foreach (var n in nodes)
         {
-            float sx = n.X * pscale, sy = n.Y * pscale;
+            float sx = _uiMargin + n.X * pscale, sy = n.Y * pscale;
             if (sx > vm && sx < vw - vm && sy > vm && sy < vh - vm) { cxSum += n.X; cySum += n.Y; onCount++; }
         }
         long viewSig = onCount == 0 ? 0
@@ -4008,6 +4084,8 @@ public sealed class RadarApp : IDisposable
         if (_settings.AtlasNavTags is { } navT)                                      // …incl. a same-size edit (rename)
             foreach (var t in navT) sig = sig * 31L ^ StringComparer.OrdinalIgnoreCase.GetHashCode(t ?? "");
         sig = sig * 1000003L ^ _atlas.GraphVersion;                                  // re-solve when the graph grows (atlas streams in)
+        var links = _atlas.Links;                                                    // beams to locked maps: read a moment after the nodes
+        foreach (var l in links) sig = sig * 31L ^ l.GetHashCode();
         // Expedition boats: visible boats + their unrevealed islands (changes when a boat becomes usable or a
         // block is sailed). Linking is pure/O(nodes), no extra memory reads.
         var boats = _settings.AtlasShowBoatLinks ? Poe2Atlas.LinkBoats(_atlasButtons, nodes, visibleOnly: true) : new List<Poe2Atlas.AtlasBoatLive>();
@@ -4073,6 +4151,7 @@ public sealed class RadarApp : IDisposable
         }
         var marks = new List<AtlasMark>(128);
         HashSet<nint>? rumourLabelled = null;   // nodes whose teal fog rumour label is drawn (boat links skip their label)
+        HashSet<(int X, int Y)>? completedGrids = null;
         var markGrids = new List<(int X, int Y)>(128);   // parallel to marks: each mark's grid (nearest-only focus pass)
         // Routing inputs gathered alongside the marks: grid→node ELEMENT (so the render thread re-reads each
         // route point's live relPos per frame), the tracked tiles to route to, and each tile's ring colour.
@@ -4160,6 +4239,8 @@ public sealed class RadarApp : IDisposable
             var label = matched != null ? AtlasNav.Label(matched, n) : (isTracked || isNav || isArrow
                 ? (n.Tags is { Count: > 0 } ? n.Tags[0] : (string.IsNullOrEmpty(n.MapName) ? null : n.MapName))
                 : null);   // icon-only fogged marks carry no label (icons alone)
+            if (label != null && !n.Unlocked && links.Count > 0 && AtlasNav.Needs(links, completedGrids ??= AtlasNav.CompletedGrids(nodes), n.Grid) is { Count: > 0 } needs)
+                label += needs.Count == 1 ? " · finish 1 map first" : $" · finish {needs.Count} maps first";
             string? color = matched != null && _settings.AtlasHighlightColors.TryGetValue(matched, out var c) ? c
                 : (groupColor != null && !string.IsNullOrEmpty(n.MapName) && groupColor.TryGetValue(n.RuleName, out var gc) ? gc : null);
             // "Island:<name>" rule → show the plain map name on the overlay.
@@ -4214,11 +4295,19 @@ public sealed class RadarApp : IDisposable
             var routed = new HashSet<(int X, int Y)>();
             foreach (var r in plan.Drawable)
             {
-                var pts = new List<AtlasPoint>(r.Path!.Count);
-                foreach (var gp in r.Path) if (gridToPoint.TryGetValue(gp, out var ep)) pts.Add(ep);
+                List<AtlasPoint> Points(List<(int X, int Y)> grids)
+                {
+                    var l = new List<AtlasPoint>(grids.Count);
+                    foreach (var gp in grids) if (gridToPoint.TryGetValue(gp, out var ep)) l.Add(ep);
+                    return l;
+                }
+                var pts = Points(r.Path!);
                 if (pts.Count < 2) continue;
                 gridColor.TryGetValue(r.Goal, out var col);
-                autoRoutes.Add(new AtlasAutoSpec(pts, col, r.Hops));
+                if (r.Legs != null)
+                    foreach (var leg in r.Legs)
+                        if (leg != r.Path && Points(leg) is { Count: >= 2 } side) autoRoutes.Add(new AtlasAutoSpec(side, col, -1));
+                autoRoutes.Add(new AtlasAutoSpec(pts, col, r.Hops, r.Stops == null ? null : Points(r.Stops)));
                 routed.Add(r.Goal);
             }
             LogNavPlanOnce(plan);
@@ -4274,7 +4363,10 @@ public sealed class RadarApp : IDisposable
 
         if (startGrid is { } start && goalGrid is { } goal)
         {
-            var path = _atlas.FindPath(start, goal);
+            var links = _atlas.Links;
+            var needs = AtlasNav.Needs(links, AtlasNav.CompletedGrids(nodes), goal);
+            needs.Remove(start);
+            var path = (needs.Count > 0 ? AtlasNav.LineWithNeeds(_atlas.GraphView(), start, needs, goal, AtlasNav.Closed(links, nodes)) : null) ?? _atlas.FindPath(start, goal);
             if (path != null) foreach (var p in path) if (gridToPoint.TryGetValue(p, out var rp)) route.Add(rp);
             // Log once per (start,goal) pair so we can see graph connectivity (or the lack of it).
             if (_loggedRoute != (start, goal))

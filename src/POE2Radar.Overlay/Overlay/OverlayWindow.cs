@@ -295,11 +295,11 @@ public sealed class OverlayWindow : IDisposable
         }
     }
 
-    /// <summary>Track the PoE window's screen rect; resize backing bitmap if dimensions changed.</summary>
+    /// <summary>Follow the area PoE draws in (not its title bar or borders); resize backing bitmap if dimensions changed.</summary>
     public bool TrackGameWindow(nint gameHwnd)
     {
         if (gameHwnd == 0) return false;
-        if (!OverlayNative.GetWindowRect(gameHwnd, out var rect)) return false;
+        if (!OverlayNative.GetClientArea(gameHwnd, out var rect)) return false;   // minimised: keep the last size
 
         var w = rect.Right  - rect.Left;
         var h = rect.Bottom - rect.Top;

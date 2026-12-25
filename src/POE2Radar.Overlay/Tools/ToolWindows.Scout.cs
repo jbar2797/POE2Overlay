@@ -99,7 +99,7 @@ public sealed partial class ToolWindows
     private void PlaceBox()
     {
         if (_box.Hwnd == 0) return;
-        if ((ScoutBox?.Game() ?? 0) is var game && game != 0 && OverlayNative.GetWindowRect(game, out var r) && r.Right - r.Left > 300 && r.Left > -30000) _boxGame = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+        if ((ScoutBox?.Game() ?? 0) is var game && game != 0 && OverlayNative.GetClientArea(game, out var r) && r.Right - r.Left > 300) _boxGame = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
         if (_boxGame.Width == 0) _boxGame = new Rectangle(0, 0, GetSystemMetrics(0), GetSystemMetrics(1));
         // Against the left side, under the buffs and over the globes, unless the player chose a place.
         var zoom = ZoomFor(_boxGame); int w = (int)Math.Ceiling(_boxWidth * zoom), h = (int)Math.Ceiling(_box.Height * zoom);

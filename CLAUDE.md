@@ -1,12 +1,15 @@
 # PoE2 Round Radar Plus (POE2Radar) — Contributor Guide
 
 **Name.** Everything the user reads says "PoE2 Round Radar Plus" ("Radar Plus" next to the mark in the in-game menu, where the full name
-would cover the game). The repository, exe, zip, namespaces, window classes, settings folder and User-Agents stay `POE2Radar`: the update
-check and existing installs depend on them.
+would cover the game). The repository is `POE2Overlay`; the exe, zip, namespaces, window classes, settings folder and User-Agents stay
+`POE2Radar`: the update check and existing installs depend on them.
 
 External memory-reading **map/radar overlay for Path of Exile 2**. .NET 10, Windows, x64 only.
 Reads game state out of process (no injection) and draws an overlay; it never
 sends input to the game. Forked from a PoE1 framework, since rewritten around the live PoE2 layout.
+
+**Independent project.** The repository is `jbar2797/POE2Overlay`. It started as a fork of `Polatto/POE2Radar` and no longer follows it: releases,
+update checks (`Updater.Repo`) and pull requests are this repository's own. Never point any of them at the original.
 
 ## Non-negotiable rules
 
@@ -22,10 +25,17 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
 **Offset discovery lives in Research.** The overlay just reads; reverse-engineering/probes live in
 `POE2Radar.Research`. When a patch breaks reads, run the Research probes, re-validate, commit.
 
-**Three-pillar layout.** Exactly three projects:
+**Three-pillar layout.** Exactly three projects ship or probe (plus `tests/POE2Radar.Tests`, below):
 - `src/POE2Radar.Core` — memory plumbing + the PoE2 offset table + the live read layer. Read-side.
 - `src/POE2Radar.Overlay` — tick loop, Direct2D overlay, HTTP API. The deliverable `.exe`.
 - `src/POE2Radar.Research` — dev-time discovery/validation tooling. Never linked into the overlay.
+
+**Tests:** `dotnet test tests/POE2Radar.Tests` (on Linux/WSL add `-p:EnableWindowsTargeting=true`). Pure logic, no game needed: what gets a dot, the
+mechanic rules, `StepGuard`, `MonsterReadCheck`, the updater. A wrong or missing marker gets a case there, with the path seen live.
+
+**What is an enemy.** A dot = something to kill: a health pool above 0 (`EntityDot.IsAlive`) and the game's own flag (`Poe2.Targetable`, `IsUnkillable`).
+Effects live under `/Monsters/` too, so never treat "no health" as alive. `MonsterReadCheck` notices when a patch moves either reading and shows
+everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, work, reset)`: the map is published at the end of the pass.
 
 ## Architecture
 
@@ -43,6 +53,16 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   (rarity, reaction/hostility, POI via MinimapIcon, HP), reads the walkable terrain grid, the map
   UI element (visibility/shift/zoom), tile landmarks, and area/character info. Caches per-entity
   component addresses; cache key is the AreaInstance address (invalidates on zone change).
+- `Game/GameUi.cs` — **the UI tree with either input**: the game rebuilds it when the player changes between mouse and controller, in the same
+  slot (`InGameState.UiRoot`). With a controller the windows are not children of the root: they sit several levels below, inside elements named
+  `panels_parent` (that name is how `Resolve` tells the two apart; ✓ live 2026-12-24). Find a window with `FindPanel` / `Find`, never by a child
+  of the root, and pass `rescale: true` to `TryUiElementRect` for what is in one (parent and child scale differently off 16:10). There is no mouse in
+  controller mode: whatever depends on the cursor needs a fallback (`RadarApp._controllerMode`). Check with Research `--controller-ui`.
+  Atlas and Ritual confirmed live; the Temple, Exchange and Runeforge windows not yet.
+- `Game/UiLayout.cs` — **interface units to pixels, for any window**: scale per axis plus the empty side margin the game leaves when the window is wider
+  than 2.4:1 (read live, `AobPatterns.UiMargin`; ✓ 2026-12-24, 88 at 3424x1353). Every UI position goes through it; the 3D world does NOT have the margin
+  (`Overlay/WorldProjection.cs`). The window is its client area in real pixels (`OverlayNative.GetClientArea`, `app.manifest`). Drawn sizes are for 1080p:
+  use `pen.U(..)` / `pen.S`, never a bare pixel count.
 - `Game/GameStructs.cs` — blittable structs (`StdVector`, `Vector2/3`, `VitalStruct`).
 - `Game/AobScanner.cs` + `AobPatterns.cs` — pattern scan for the GameState global slot.
 - `Game/LifeValidator.cs` — value-scan to find the Life component by HP (Research `--hp`).
@@ -86,6 +106,8 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   text. The palette lives in two places that must match: `Skin` here and `:root` in `Web/Panel/style.css`. Copies that can't import it:
   `WaitingPage.cs`, `PanelWindow.Background`, `Web/Panel/preview.js`, `ROUTE` in `pages/home.js`, the value colors in `RadarApp.cs`.
   The mark is drawn in `OverlayPen.Mark`, `index.html` (small drawing) and `WaitingPage.cs` (large drawing); `radar.ico` and `icon.svg` are the icon.
+- `Overlay/PanelLayout.cs` — **where panels go** (pure logic, tested at 17 screen sizes): whole on the screen, off the game's windows (`RadarApp._gameWindows`), the HUD and
+  each other. A new panel asks `OverlayRenderer.Settle` (always there) or `Place` + `Claim` (next to a game window); a tag next to a row uses `Beside`. Never clamp by hand.
 - `Overlay/GameIcons.cs` — the game's own map icons (848, `Assets/GameIcons`, rebuilt after a patch by
   `tools/game-icons/regenerate.py` from the installed game). `EntityDot.IconId` (the MinimapIcons.dat id) picks the exact art; the
   `Terms` table covers what the game leaves unmarked; `DisplayRule.Icon` overrides it (null = automatic, a name, or "none" = the
@@ -113,6 +135,7 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   `POE2RADAR_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
 - Fixed mechanics (`rememberFinds`): `Core/Game/SeenMemory.cs` says what they are (Breach, the breach you defend, Abyss, Ritual, supply chest) and remembers them out of range (pure logic);
   `Poe2Live.ReadMechanic` reads the "finished" signal of each and `Poe2Live.SleepingFinds` the entity map the game has not switched on yet. Finished = `EntityDot.Done`, drawn in gray.
+- Shrines: `SeenMemory.WatchShrines` decides that one was used (icon, aim flag, gone next to the player, its effect on the player) and keeps it off the map for the area. Not confirmed live yet.
 - Price check and regex menu (`priceCheck.*`, `regexMenu.*`): `Tools/ToolsHub.cs` ties it all, `Tools/ToolWindows.cs` has the WebView2 pop-ups over the game (own thread), `Tools/TradeSite.cs`
   the trade site with its limits (every request passes the 36-per-5-minutes gate: more earns a 10-minute block). `Core/Game/Poe2Live.Item.cs` reads the whole item and `ItemText.cs` writes it like the game's
   Ctrl+Alt+C, from `poe2_items.json` (after a patch: `python tools/item-data/regenerate.py`). The screens in `Web/Tools` are BUILT from https://github.com/ThePoyer/poe2-round-radar
@@ -122,7 +145,7 @@ PoE2 process — no DLL injection, no function hooking, no packet manipulation.
   `ScoutSound.cs` the sound. Its JSON names are Portuguese because the screens and the saved list are PoE2 Round Radar's. Two rules: it only asks with room to spare (`TradeSite.Slack`), and a 429 stops it for 10 minutes at least.
 - Updates (`autoUpdate`): `Updater.cs` checks, downloads, verifies and swaps the exe; `Program.cs` does it before anything starts and `StartNewVersion` opens the new one (`--updated --after <pid>`);
   `RadarApp.WatchForUpdatesAsync` tells about a version that comes out later and `POST /api/update` is the button. It needs a release with `POE2Radar-vX.Y.Z-win-x64.zip` holding `POE2Radar.Overlay.exe`, whose
-  own version is the tag's: **renaming the repository, the zip or the exe leaves every user stuck on the old version.** Development builds never replace themselves.
+  own version is the tag's: **renaming the repository, the zip or the exe leaves every user stuck on the old version.** Only the release workflow passes `-p:ReleaseBuild=true`: without it a build never replaces itself (`Updater.IsRelease`).
 - Built-in keys: `FeatureToggles.BuiltInHotkeys`. Never F12 (Steam screenshot) or F8 (the game's own).
 - Ground prices on hover (`groundItems.onlyOnHover`): `Overlay/GroundHover.cs`.
 - Prices: every price on screen goes through `Pricing/PriceBook.Format(ex, item)`. Pass the item's name: a currency is never measured in itself.
@@ -170,7 +193,7 @@ remain for deep re-discovery), and `--atlas-graph` (validates the node GRAPH —
 
 **Atlas overlay projection** (✓ live, pan + zoom): atlas nodes are UiElements; a node's screen pos is
 `screen = (UIscale × zoom) × relPos + offset` — relPos `+0x118` (read live; PAN is baked in), zoom =
-node/canvas scale `+0x130` (read live), UIscale = winH/1600, offset calibrated once (F10/F11). NOT a
+node/canvas scale `+0x130` (read live), UIscale = winH/1600, offset = the `UiLayout` margin. NOT a
 perspective homography. Calibration is a scale+translate RANSAC fit (`AtlasHomography`); the linear part
 is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-notes.md` "FULLY SOLVED".
 
@@ -207,6 +230,11 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   `+0x00`, Slot `+0x08`. Item = Entity; Mods rarity `+0x94`/identified `+0x90`, affix vecs Implicit `+0xA0`/
   Explicit `+0xB8`/Enchant `+0xD0` (ModArrayStruct stride `0x40`, `+0x28` → Mods.dat row → first qword →
   UTF-16 internal mod id); Stack count `+0x18`; RenderItem art `+0x28`.
+- Atlas maps that must be finished first (✓ live 2026-12-24, Research `--atlas-links`): the "essence" streaming into a locked map is a
+  `direction_beam.ao` model attached to the pin of each SOURCE map (`Poe2Offsets.AtlasPin`); target = source grid + the beam's direction, exact.
+  It disappears when that map is done. `AtlasNav.Needs` asks for ALL of them only for kind "Sandstorm" (Sacred Reservoir, three tethers); for the
+  Vaal Vault and The Jade Isles guides say one linked map holds the key, so those only stop routes going THROUGH the locked map.
+  Node state: bits 0-1 are the progress, 0x04 is CORRUPTED (5 = available, 7 = completed) — always go through `Poe2Atlas.Progress`.
 - Player hideout atlas nodes (✓ live 2026-11-27, Research `--player-hideouts`): content tag
   "Player Hideout" (plain claimable hideouts are tagged "Hideout" — excluded). Node `+0x3B0` = inline
   MSVC std::wstring owner "Name#1234" (+0x10 size, +0x18 cap; cap ≥ 8 ⇒ heap ptr); `+0x3D0` = UNALIGNED
@@ -247,6 +275,10 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   list (also `/state.expeditionPlan` + dashboard "Grand Expedition" card).
 - **Still TBD:** camera world→screen matrix (for world-space nameplates). (Area Name is solved — see
   AreaInfo `+0x08` above.)
+
+## Branches and CI
+
+Work goes on a branch and reaches `main` through a pull request. `.github/workflows/ci.yml` builds the whole solution and runs the tests on each one.
 
 ## Releasing
 

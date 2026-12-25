@@ -111,6 +111,22 @@ internal static partial class OverlayNative
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetWindowRect(nint hwnd, out RECT lpRect);
 
+    [LibraryImport("user32.dll", EntryPoint = "GetClientRect")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetClientRect(nint hwnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern bool ClientToScreen(nint hWnd, ref POINT lpPoint);
+
+    /// <summary>The part of a window the game draws in, in screen pixels: without the title bar and borders. False while it is minimised.</summary>
+    public static bool GetClientArea(nint hwnd, out RECT area)
+    {
+        var corner = new POINT();
+        if (!GetClientRect(hwnd, out area) || area.Right <= 0 || area.Bottom <= 0 || !ClientToScreen(hwnd, ref corner)) return false;
+        area = new RECT { Left = corner.X, Top = corner.Y, Right = corner.X + area.Right, Bottom = corner.Y + area.Bottom };
+        return true;
+    }
+
     [LibraryImport("user32.dll", EntryPoint = "MoveWindow")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool MoveWindow(nint hwnd, int x, int y, int nWidth, int nHeight, [MarshalAs(UnmanagedType.Bool)] bool bRepaint);

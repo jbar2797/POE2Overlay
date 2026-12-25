@@ -235,6 +235,8 @@ public sealed class RadarSettings
     public bool BuiltInTileRulesSeeded { get; set; }
     // One-time guard: turns off the automatic route of the stock waygate rule and names it "Temple entrance".
     public bool WaygateRuleV2 { get; set; }
+    // One-time guard: the stock Shrine / Ritual / Breach / Essence rules match the mechanic's own path, not any name with that word.
+    public bool ExactMechanicRulesV1 { get; set; }
 
     // ── HTTP API. ──
     public int ApiPort { get; set; } = 7777;
@@ -786,8 +788,8 @@ public sealed class RadarStyles
         new() { Name = "Expedition", Match = new() { "Expedition2/Expedition2Encounter" }, Categories = new() { "Other" }, Shape = "Flag", Color = "#26E6D9", Opacity = 0f, Size = 7f }, // invisible: the monolith ring marks remnants; rule kept so they stay F6-pickable
         // Ritual/Breach/Essence are gated to the mechanic MARKER (Object/Other) so the bare substring can't
         // hijack the league's combat monsters (e.g. "Metadata/Monsters/LeagueRitual/…", "…LeagueBreach/…").
-        new() { Name = "Ritual",     Match = new() { "Ritual" }, Categories = new() { "Object", "Other" },  Shape = "Star",     Color = "#FF3355", Opacity = 1f, Size = 7f },
-        new() { Name = "Breach",     Match = new() { "Breach", "Brequel/BrequelInitiator" }, Categories = new() { "Object", "Other" },  Shape = "Portal",   Color = "#A64DFF", Opacity = 1f, Size = 7f },
+        new() { Name = "Ritual",     Match = new() { "Leagues/Ritual/" }, Categories = new() { "Object", "Other" },  Shape = "Star",     Color = "#FF3355", Opacity = 1f, Size = 7f },
+        new() { Name = "Breach",     Match = new() { "Brequel/BrequelInitiator" }, Categories = new() { "Object", "Other" },  Shape = "Portal",   Color = "#A64DFF", Opacity = 1f, Size = 7f },
         new() { Name = "Abyss",      Match = new() { "Abyss/AbyssFinalNode" }, Categories = new() { "Object", "Other" }, Shape = "Diamond", Color = "#9BE22D", Opacity = 1f, Size = 7f },
         // Match the league-strongbox DIRECTORY only ("Metadata/Chests/StrongBoxes/…") and gate to
         // Chest. The bare "Strongbox" term was too broad twice over: it tagged the box's spawned Vaal
@@ -795,7 +797,7 @@ public sealed class RadarStyles
         // merely carry "Strongbox" in their name (e.g. Chests/KedgeBayChests/KedgeBayChestStrongbox).
         // "StrongBoxes" hits the real boxes (BasicStrongboxLow lives under it) but not those.
         new() { Name = "Strongbox",  Match = new() { "StrongBoxes" }, Categories = new() { "Chest" }, Shape = "Chest", Color = "#FFB300", Opacity = 1f, Size = 6f },
-        new() { Name = "Essence",    Match = new() { "Essence", "MiscellaneousObjects/Monolith" }, Categories = new() { "Object", "Other" }, Shape = "Flask",    Color = "#33E0FF", Opacity = 1f, Size = 7f },
+        new() { Name = "Essence",    Match = new() { "MiscellaneousObjects/Monolith" }, Categories = new() { "Object", "Other" }, Shape = "Flask",    Color = "#33E0FF", Opacity = 1f, Size = 7f },
         // Match the real shrine namespace ONLY (Metadata/Shrines/Shrine_Trigger). A bare "Shrine" substring
         // false-positives on terrain cosmetics/spawners (GoblinShrineCosmetic, GoblinShrineSpawnerLeap) and
         // the ShrineFireDaemon effect carrier — none of which are the clickable shrine mechanic.

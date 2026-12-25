@@ -1,6 +1,36 @@
 # Changelog
 
-What changed in each version, newest first. Downloads are on the [Releases](https://github.com/Polatto/POE2Radar/releases) page.
+What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
+
+## 0.27.1 (2026-12-24)
+
+### Changed
+
+- **This is a separate project now.** The radar looks for updates only in its own repository, and no longer tells about or installs versions of the project it was forked from.
+- **A white ring marks the enemy you are aiming at** on the map.
+- **Rares and bosses fade while they can't be hit** and light up again when they can.
+- **The radar says when a game patch breaks the enemy dots**, and shows too many of them meanwhile instead of none.
+- **A copy you built yourself is never replaced by an update.** It tells you about the new version and leaves your copy alone.
+- **The Ritual guide sits on the left of the Favours window**, next to the rewards. It was on the right, over the name in the item tooltips.
+- Health bars, Atlas marks and their labels now grow with the resolution like the rest of the overlay. They keep their size at 1080p.
+
+### Fixed
+
+- **A shrine leaves the map once it is used** and does not come back when you walk away. Routes no longer lead to it.
+- **The "Selling guide" no longer shows up away from the Currency Exchange.** With a controller, a skill icon was taken for the exchange window.
+- **Panels always fit on the screen**, at any resolution. They keep off the inventory, the stash and other game windows, off the HUD and off each other, and step aside while an item's tooltip is open.
+- **The Atlas route to the Sacred Reservoir goes through the maps that open it.** The ones with essence streaming into it have to be finished first: they get a gold ring and their order (1/3, 2/3, 3/3), and the route covers what is left. Routes no longer pass through a map that is still locked.
+- **Corrupted maps count as open or completed on the Atlas.** They were taken for closed, so routes went around them or started too far away, and "hide completed" kept showing them.
+- **One feature that fails no longer freezes the map.** The rest goes on, the radar says which one stopped, and the log keeps the reason.
+- The Shrine, Ritual, Breach and Essence icons go only on the mechanic itself, not on anything with that word in its name.
+- **Enemy dots go away when the enemy dies.** Beyond portals, blood bursts and other effects that appear where monsters die were drawn as living monsters, so a dot stayed over the corpse.
+- **A dot is always something you can kill.** Tornados, curse zones, tormented spirits and other effects the game counts as monsters no longer get one. Rares and bosses keep their icon while they can't be hit.
+- **The shrine icon no longer follows you** after you take a shrine. It was drawn on the effect that carries the buff.
+- **Any resolution and window shape.** In windows wider than 2.4:1 the game keeps its interface away from the sides, and the prices, guides and Atlas marks were drawn as if it did not. In windowed mode the title bar and borders moved everything. With Windows at 125% or 150% the overlay was stretched. It follows all of them now, also when you resize the game while playing.
+- **Black bars.** When the game shows a picture narrower than its window, health bars, routes and drop names stay on the picture.
+- The Atlas route key (F10) picks the map under the mouse also when the game is on a second monitor or in a window.
+- **Controller mode.** The Atlas marks and routes, the Ritual prices, the Temple Console, the Currency Exchange, the Runeforge rewards and the ground prices looked for each window where the mouse and keyboard interface has it, and the controller interface has them elsewhere. The radar now finds them in both, also when you switch in the middle of a map.
+- With a controller, *Only with the mouse on the item* no longer hides every ground price, and a mouse left over a Ritual reward no longer hides the other prices.
 
 ## 0.26.0 (2026-12-24)
 
@@ -101,4 +131,4 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 
 ## 0.22.0 and earlier
 
-These versions have no written notes. The commits of each one are linked on the [Releases](https://github.com/Polatto/POE2Radar/releases) page, and the *About this fork* section of the [README](README.md) lists the main features.
+These versions have no written notes. The commits of each one are linked on the original project's [Releases](https://github.com/Polatto/POE2Radar/releases) page, and the *About this project* section of the [README](README.md) lists the main features.

@@ -55,7 +55,7 @@ public readonly record struct AtlasMark(float X, float Y, bool Selected, bool Ha
 /// tracked target tile. <see cref="Points"/> are canvas-space node centers (relPos), projected with the
 /// same atlas transform as the marks; <see cref="Color"/> is the target rule's ring colour ("#RRGGBB" or
 /// null → default); <see cref="Hops"/> is the number of map steps (drawn as a chip at the target).</summary>
-public readonly record struct AtlasRouteInfo(IReadOnlyList<NumVec2> Points, string? Color, int Hops);
+public readonly record struct AtlasRouteInfo(IReadOnlyList<NumVec2> Points, string? Color, int Hops, IReadOnlyList<NumVec2>? Stops = null);
 
 /// <summary>One Expedition logbook boat (atlas "region action button", kind Ocean) linked to the UNREVEALED
 /// islands of its 16x16 grid block. <see cref="Anchor"/> = the boat's node, <see cref="Islands"/> = island node
@@ -206,6 +206,8 @@ public sealed record RenderContext(
     bool Active,            // PoE2 is the foreground window — draw nothing when false
     int WindowWidth,
     int WindowHeight,
+    // Empty pixels at each side of the game's interface in a very wide window: where its HUD starts.
+    float UiMargin,
     NumVec2 PlayerGrid,
     // Live (render-rate) player world position incl. Z; anchors the world-ground guidance line at the
     // player's feet. Null when unavailable (not in game / read failed). NOT from the entity list (the
@@ -345,8 +347,9 @@ public sealed record RenderContext(
     string? ExchangeSummary = null,
     int ExchangeHaveQty = 0,           // the "I Have" quantity the user is selling (0 = blank/unknown)
     string? ExchangeFillNote = null,   // the recommended-sale-ratio headline for that quantity
-    float ExchangePanelX = 0f,         // exchange-window screen rect top-left (pin anchor; 0 = default corner)
-    float ExchangePanelY = 0f,
+    Box ExchangePanel = default,       // the exchange window's screen rect (empty = default corner)
+    IReadOnlyList<Box>? GameWindows = null,   // the game's open windows (inventory, stash, …): panels keep off them
+    Box? HoveredItem = null,           // slot of the item under the mouse: whatever is where its tooltip opens steps aside
     bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
     // Temple Console guide (screen-space; only while the console is open). Covers the whole screen, so the map layers stay off.
     TempleGuideView? Temple = null,

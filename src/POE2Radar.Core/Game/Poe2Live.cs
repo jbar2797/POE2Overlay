@@ -14,10 +14,16 @@ public sealed partial class Poe2Live
 {
     private readonly MemoryReader _reader;
     private readonly nint _gameStateSlot;
+    private readonly GameUi _ui;
 
     // Per-entity frozen data, keyed by entity object address (stable within an area).
     private readonly Dictionary<nint, nint> _renderAddr = new();   // entity → Render component
     private readonly Dictionary<nint, nint> _lifeAddr = new();     // entity → Life component (0 = none)
+    private readonly Dictionary<nint, int> _lifeMiss = new();      // entity → world passes without a Life component (paces the retries)
+    private readonly Dictionary<nint, nint> _targetAddr = new();   // entity → Targetable component (0 = none)
+    private readonly Dictionary<nint, int> _targetMiss = new();    // entity → world passes without one (paces the retries)
+    /// <summary>Whether the monster readings still make sense (a patch may have moved them).</summary>
+    public MonsterReadCheck MonsterReads { get; } = new();
     private readonly Dictionary<nint, nint> _posAddr = new();      // entity → Positioned component (0 = none)
     private readonly Dictionary<nint, nint> _ompAddr = new();      // entity → ObjectMagicProperties (0 = none)
     private readonly Dictionary<nint, nint> _chestAddr = new();    // entity → Chest component (0 = none)
@@ -53,7 +59,14 @@ public sealed partial class Poe2Live
     {
         _reader = reader;
         _gameStateSlot = gameStateSlot;
+        _ui = new GameUi(reader);
     }
+
+    /// <summary>The UI tree as this reader sees it, for the other readers of the same thread.</summary>
+    public GameUi Ui => _ui;
+
+    /// <summary>Whether the game is showing its controller interface.</summary>
+    public bool ControllerMode(nint inGameState) => _ui.Resolve(inGameState).Controller;
 
     public enum EntityCategory { Player, Monster, Npc, Chest, Transition, Object, Other }
 
@@ -64,8 +77,10 @@ public sealed partial class Poe2Live
         uint Id, nint Address, System.Numerics.Vector2 Grid, Vector3 World, EntityCategory Category, string Metadata,
         int HpCur, int HpMax, bool Poi, byte Reaction, Rarity Rarity, bool Opened, bool IconComplete = false,
         IReadOnlyList<string>? Mods = null, string? ItemArt = null, bool ItemIdentified = true, string? ItemName = null,
-        string IconId = "", bool Done = false)
+        string IconId = "", bool Done = false, bool Targetable = true, bool Aimed = false)
     {
+        // Targetable (positional): the game lets the player aim at it. Read for monsters and shrines only; true when it can't be told.
+        // Aimed (positional): the monster the player is aiming at right now.
         // Done (positional): a fixed mechanic (SeenMemory.Fixed) already played. Those never set Opened / IconComplete: that hides
         // the marker, and this one stays, in gray.
         // IconId (positional): the MinimapIcons.dat id of the icon the game shows for it (ReadMinimapIconId); "" = none.
@@ -82,9 +97,15 @@ public sealed partial class Poe2Live
         // e.g. "Earthbound" — the price-lookup key (matches poe2scout IconUrl basename). Null for non-items
         // / not-yet-read. When set, Rarity carries the dropped item's rarity (Unique=3) for gating.
 
-        /// <summary>Monsters are "alive" only with positive HP; non-life entities are always shown.</summary>
-        public bool IsAlive => HpMax <= 0 || HpCur > 0;
+        /// <summary>Monsters are "alive" only with positive HP; other entities without a health pool are always shown. A monster
+        /// WITHOUT a pool is an effect filed under /Monsters/ (BeyondPortal, BloodBurstObject, volatile spawners…), never a target:
+        /// they appear where monsters die and stay for minutes, so counting them as alive left dots over the corpses (✓ live 2026-12-24).</summary>
+        public bool IsAlive => HpMax > 0 ? HpCur > 0 : Category != EntityCategory.Monster;
         public bool HasLife => HpMax > 0;
+        /// <summary>A hostile normal/magic "monster" the player can't hit: a tornado, a curse zone, a spirit. Rares and bosses don't count:
+        /// they keep their marker through the phases in which they can't be hit.</summary>
+        public bool IsUnkillable => Category == EntityCategory.Monster && !Targetable && !IsFriendly
+            && Rarity is not (Rarity.Rare or Rarity.Unique);
         /// <summary>GameHelper2 rule: friendly when (Reaction &amp; 0x7F) == 1.</summary>
         public bool IsFriendly => (Reaction & 0x7F) == 1;
         public float HpFraction => HpMax > 0 ? Math.Clamp((float)HpCur / HpMax, 0f, 1f) : 1f;
@@ -372,8 +393,9 @@ public sealed partial class Poe2Live
     {
         if (areaInstance != _entCacheKey)
         {
-            _renderAddr.Clear(); _lifeAddr.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear();
+            _renderAddr.Clear(); _lifeAddr.Clear(); _lifeMiss.Clear(); _targetAddr.Clear(); _targetMiss.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear();
             _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _iconId.Clear(); _iconIdMiss.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear(); _ritualShop = null;
+            MonsterReads.NewArea();
             _entCacheKey = areaInstance;
         }
 
@@ -454,9 +476,20 @@ public sealed partial class Poe2Live
             var (poi, iconComplete) = ReadIcon(entity);
             var iconId = poi ? ReadMinimapIconId(entity) : "";
             var done = ReadMechanic(entity, meta, g, ref opened, ref iconComplete, ref iconId);
+            var reaction = ReadReaction(entity);
+            var targetable = true; var aimed = false;
+            if (cat == EntityCategory.Monster)
+            {
+                var flag = ReadTargetable(entity, out var hasFlag, out aimed);
+                if ((reaction & 0x7F) != 1) MonsterReads.Observe(id, flag, hpCur, hpMax);
+                // Not trusted (never read 1 yet, or a patch moved it): show the effects too rather than hide every enemy.
+                if (MonsterReads.FlagTrusted) targetable = flag ?? hasFlag;
+                if (MonsterReads.HealthBroken && flag == true) hpCur = hpMax = 1;
+            }
+            else if (!findsOnly && MonsterReads.FlagTrusted && SeenMemory.IsShrine(meta)) targetable = ReadTargetable(entity, out _, out _) ?? true;
             dots.Add(new EntityDot(id, entity, g, wv, cat, meta, hpCur, hpMax,
-                poi, ReadReaction(entity), rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName,
-                iconId, done));
+                poi, reaction, rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName,
+                iconId, done, targetable, aimed && MonsterReads.FlagTrusted));
         }
     }
 
@@ -507,7 +540,7 @@ public sealed partial class Poe2Live
     /// (the std::map key id no longer matches). Forces a fresh component re-resolve next read.</summary>
     private void EvictEntity(nint entity)
     {
-        _renderAddr.Remove(entity); _lifeAddr.Remove(entity); _posAddr.Remove(entity);
+        _renderAddr.Remove(entity); _lifeAddr.Remove(entity); _lifeMiss.Remove(entity); _targetAddr.Remove(entity); _targetMiss.Remove(entity); _posAddr.Remove(entity);
         _ompAddr.Remove(entity); _chestAddr.Remove(entity); _category.Remove(entity);
         _meta.Remove(entity); _iconAddr.Remove(entity); _iconId.Remove(entity); _iconIdMiss.Remove(entity); _rarity.Remove(entity); _mods.Remove(entity); _itemIdent.Remove(entity);
     }
@@ -967,13 +1000,35 @@ public sealed partial class Poe2Live
         return _reader.TryReadStruct<byte>(pos + Poe2.Positioned.Reaction, out var b) ? b : (byte)0;
     }
 
+    private const int RetryFast = 8, RetryEvery = 32;   // passes: every one at first, then about once a second
+
+    /// <summary>A component address, cached once found. "None" is never final: a monster read while it is still being set up would stay
+    /// hidden for the whole area. Real effects never get the component, so the lookup is paced.</summary>
+    private nint RetriedComponent(nint entity, string name, Dictionary<nint, nint> found, Dictionary<nint, int> misses)
+    {
+        if (found.TryGetValue(entity, out var comp) && comp != 0) return comp;
+        var miss = misses.GetValueOrDefault(entity);
+        if (miss < RetryFast || miss % RetryEvery == 0) comp = ResolveComponent(entity, name);
+        found[entity] = comp;
+        if (comp == 0) misses[entity] = miss + 1; else misses.Remove(entity);
+        return comp;
+    }
+
+    /// <summary>Whether the player can aim at a monster; null when it can't be told. <paramref name="hasFlag"/> false = it has no such
+    /// component, which is an effect (curse zones).</summary>
+    private bool? ReadTargetable(nint entity, out bool hasFlag, out bool aimed)
+    {
+        var comp = RetriedComponent(entity, "Targetable", _targetAddr, _targetMiss);
+        hasFlag = comp != 0; aimed = false;
+        // The two flags are 2 bytes apart: one read for both.
+        if (!hasFlag || !_reader.TryReadStruct<int>(comp + Poe2.Targetable.IsTargetable, out var bytes) || (bytes & 0xFF) > 1) return null;
+        aimed = ((bytes >> ((Poe2.Targetable.IsTargetedByPlayer - Poe2.Targetable.IsTargetable) * 8)) & 0xFF) == 1;
+        return (bytes & 0xFF) == 1;
+    }
+
     private (int cur, int max) ReadHp(nint entity)
     {
-        if (!_lifeAddr.TryGetValue(entity, out var life))
-        {
-            life = ResolveComponent(entity, "Life");
-            _lifeAddr[entity] = life;
-        }
+        var life = RetriedComponent(entity, "Life", _lifeAddr, _lifeMiss);
         if (life == 0) return (0, 0);
         // Use the (possibly auto-relocated) Health offset so monster HP bars survive the same vital-
         // block drift the player vitals do. _healthOff == Poe2.Life.Health unless drift was detected.
@@ -1315,6 +1370,7 @@ public sealed partial class Poe2Live
     private readonly HashSet<nint> _everHidden = new();  // elements observed with visible-bit clear
     private readonly HashSet<nint> _everVisible = new(); // elements observed with visible-bit set
     private nint _mapCacheKey = -1;
+    private nint _mapCacheRoot;
 
     /// <summary>
     /// The map elements are discovered once per area. The map is open when an element that has been
@@ -1323,9 +1379,11 @@ public sealed partial class Poe2Live
     /// </summary>
     public MapUi ReadMap(nint inGameState, nint areaInstance)
     {
-        if (areaInstance != _mapCacheKey)
+        var root = _ui.Root(inGameState);
+        if (areaInstance != _mapCacheKey || root != _mapCacheRoot)
         {
             _mapCacheKey = areaInstance;
+            _mapCacheRoot = root;
             _mapEls.Clear();
             _everHidden.Clear();
             _everVisible.Clear();
@@ -1446,9 +1504,10 @@ public sealed partial class Poe2Live
     /// (sans its scroll viewport). <paramref name="winW"/>/<paramref name="winH"/> are the current game
     /// window size. Returns false on a read failure, a degenerate (≤1 px) rect, or when the element's own
     /// visibility bit is clear (so a render-thread caller can read live tag rects and a stale/closed tag
-    /// just drops out). Touches no per-entity cache → safe to call from a separate reader stack per frame.</summary>
+    /// just drops out). <paramref name="rescale"/> converts between the scales of a parent and its child: needed for the controller's windows
+    /// (✓ live 2026-12-24 at 3440x1440), wrong for loot tags. Touches no per-entity cache → safe to call from a separate reader stack per frame.</summary>
     public bool TryUiElementRect(nint el, float winW, float winH, out float x, out float y, out float w, out float h,
-        string? requireFirstLine = null)
+        string? requireFirstLine = null, bool rescale = false)
     {
         x = y = w = h = 0f;
         if (el == 0) return false;
@@ -1468,12 +1527,23 @@ public sealed partial class Poe2Live
         // Size as ONE atomic 8-byte read (W,H contiguous at 0x288/0x28C) — never split into two reads, or a
         // mid-update read tears W from one frame and H from another.
         _reader.TryReadStruct<System.Numerics.Vector2>(el + Poe2.UiElement.SizeW, out var sz);
-        var (sw, sh) = UiScaleValue(idx, mul, winW, winH);
+        var ui = UiLayout.Read(_reader, winW, winH);
+        var (sw, sh) = ui.Scale(idx, mul);
         if (sw <= 0f || sh <= 0f) return false;
-        var (px, py) = UiUnscaledPos(el, 0, winW, winH);
+        var (px, py) = UiUnscaledPos(el, 0, ui, rescale);
         if (!float.IsFinite(px) || !float.IsFinite(py)) return false;
-        x = px * sw; y = py * sh; w = sz.X * sw; h = sz.Y * sh;
+        x = ui.Margin + px * sw; y = py * sh; w = sz.X * sw; h = sz.Y * sh;
         return w > 1f && h > 1f;
+    }
+
+    /// <summary>The screen rectangles of the visible interface elements tall enough to be a window. Hundreds of reads: a few times a second. World thread.</summary>
+    public List<(float X, float Y, float W, float H)> TallElements(nint inGameState, float winW, float winH)
+    {
+        var found = new List<(float X, float Y, float W, float H)>(); var controller = _ui.Resolve(inGameState).Controller;
+        foreach (var el in _ui.Candidates(inGameState))
+            if (_reader.TryReadStruct<float>(el + Poe2.UiElement.SizeH, out var tall) && tall >= 600f    // of 1600: one read rules out nearly all of them
+                && TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h, rescale: controller)) found.Add((x, y, w, h));
+        return found;
     }
 
     /// <summary>A UiElement's RelativePos (canvas/parent-relative position) as ONE atomic 8-byte read,
@@ -1493,29 +1563,12 @@ public sealed partial class Poe2Live
         x = v.X; y = v.Y; return true;
     }
 
-    /// <summary>v1 = winW/2560, v2 = winH/1600; ScaleIndex picks which axis scale(s) apply (1→(v1,v1),
-    /// 2→(v2,v2), 3→(v1,v2), else uniform mul). Mirrors GameHelper's ScaleValue / Poe2Runeforge.</summary>
-    private static (float w, float h) UiScaleValue(byte idx, float mul, float winW, float winH)
-    {
-        if (mul == 0f) mul = 1f;
-        var v1 = winW / (float)Poe2.UiElement.BaseResW;
-        var v2 = winH / (float)Poe2.UiElement.BaseResH;
-        float w = mul, h = mul;
-        switch (idx)
-        {
-            case 1: w *= v1; h *= v1; break;
-            case 2: w *= v2; h *= v2; break;
-            case 3: w *= v1; h *= v2; break;
-        }
-        return (w, h);
-    }
-
     /// <summary>Parent-chain accumulated UNSCALED position: relPos + parent position, plus this element's
     /// PositionModifier when its flag <c>0x0A</c> is set. SIMPLE add (no cross-scale rescale) — this is the
     /// form validated for loot tags by Research <c>--lootcursor</c>. (The runeforge panel's
     /// <see cref="Poe2Runeforge"/> keeps a rescale branch, but its rows share their parents' scale so it
     /// never fires; loot tags DO cross scale indices, where the rescale mis-positioned them.)</summary>
-    private (float x, float y) UiUnscaledPos(nint el, int depth, float winW, float winH)
+    private (float x, float y) UiUnscaledPos(nint el, int depth, in UiLayout ui, bool rescale)
     {
         // RelativePos as ONE atomic 8-byte read (X,Y contiguous). Splitting it into two float reads tears
         // X from one frame and Y from the next while the game is repositioning a world-anchored loot label
@@ -1525,7 +1578,7 @@ public sealed partial class Poe2Live
         var parent = Ptr(el + Poe2.UiElement.Parent);
         if (parent == 0 || depth >= 64) return (rel.X, rel.Y);
 
-        var (ppx, ppy) = UiUnscaledPos(parent, depth + 1, winW, winH);
+        var (ppx, ppy) = UiUnscaledPos(parent, depth + 1, ui, rescale);
 
         if (_reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags)
             && (flags & (1u << Poe2.UiElement.FlagModifyPosBit)) != 0)
@@ -1533,7 +1586,19 @@ public sealed partial class Poe2Live
             _reader.TryReadStruct<System.Numerics.Vector2>(el + Poe2.UiElement.PositionModifier, out var mod);
             ppx += mod.X; ppy += mod.Y;
         }
+        if (rescale)
+        {
+            var (pw, ph) = ScaleOf(parent, ui); var (w, h) = ScaleOf(el, ui);
+            if (w > 0f && h > 0f) { ppx *= pw / w; ppy *= ph / h; }
+        }
         return (ppx + rel.X, ppy + rel.Y);
+
+        (float w, float h) ScaleOf(nint e, in UiLayout layout)
+        {
+            _reader.TryReadStruct<byte>(e + Poe2.UiElement.ScaleIndex, out var idx);
+            _reader.TryReadStruct<float>(e + Poe2.UiElement.LocalScaleMul, out var mul);
+            return layout.Scale(idx, mul);
+        }
     }
 
     /// <summary>The item Entity held by an item-slot tile (+0x4F8), or 0 when empty / not an item element
@@ -1620,7 +1685,7 @@ public sealed partial class Poe2Live
     /// overlay-client pixels (TryUiElementRect space).</summary>
     public HoveredItem? ReadHoveredItem(nint inGameState, float winW, float winH, float curX, float curY, int maxNodes = 40000)
     {
-        var uiRoot = Ptr(inGameState + Poe2.InGameState.UiRoot);
+        var (uiRoot, controller) = _ui.Resolve(inGameState);
         if (uiRoot == 0) return null;
         const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
 
@@ -1642,7 +1707,7 @@ public sealed partial class Poe2Live
             // cursor-containing slot (the innermost — grids nest the slot inside panel elements).
             var it = Ptr(el + Poe2.Ritual.TileSlotItem);
             if (it != 0 && ResolveComponent(it, "RenderItem") != 0
-                && TryUiElementRect(el, winW, winH, out var rx, out var ry, out var rw, out var rh)
+                && TryUiElementRect(el, winW, winH, out var rx, out var ry, out var rw, out var rh, rescale: controller)
                 && curX >= rx && curX <= rx + rw && curY >= ry && curY <= ry + rh)
             {
                 var area = rw * rh;
@@ -1655,7 +1720,7 @@ public sealed partial class Poe2Live
         var stackComp = ResolveComponent(bestItem, "Stack");
         var stack = 0; if (stackComp != 0) _reader.TryReadStruct<int>(stackComp + Poe2.StackComponent.Count, out stack);
 
-        TryUiElementRect(bestEl, winW, winH, out var bx, out var by, out var bw, out var bh);
+        TryUiElementRect(bestEl, winW, winH, out var bx, out var by, out var bw, out var bh, rescale: controller);
         return new HoveredItem(bestItem, rarity, art, identified, name, stack, bx, by, bw, bh);
     }
 
@@ -1682,8 +1747,17 @@ public sealed partial class Poe2Live
     /// can't be matched (not in game / layout changed). See <see cref="Poe2Offsets.GroundLabels"/>.</summary>
     public nint ResolveGroundLabelContainer(nint inGameState)
     {
-        var gameUi = Ptr(inGameState + Poe2.InGameState.UiRoot);
-        return gameUi == 0 ? 0 : WalkGroundLabels(gameUi, 0);
+        var controller = _ui.Resolve(inGameState).Controller;
+        // Starting from any depth, the flags alone could match another window: with a controller the container must show text.
+        return _ui.Find("ground labels", inGameState, host => WalkGroundLabels(host, 0) is var c && (!controller || ShowsText(c)) ? c : 0);
+    }
+
+    private bool ShowsText(nint el)
+    {
+        if (el == 0 || !ChildSpan(el, out var first, out var n)) return false;
+        for (long i = 0; i < n; i++)
+            if (Ptr(first + (nint)(i * 8)) is var c && UiVisible(c) && ReadStdWString(c + Poe2.UiElement.Text).Length >= 2) return true;
+        return false;
     }
 
     private nint WalkGroundLabels(nint parent, int step)
@@ -1789,7 +1863,13 @@ public sealed partial class Poe2Live
         if (_category.TryGetValue(entity, out var c)) return c;
         var meta = ReadMetadata(entity);
         _meta[entity] = meta;
-        c = meta switch
+        c = CategoryOf(meta);
+        _category[entity] = c;
+        return c;
+    }
+
+    /// <summary>What an entity is, by its metadata path alone.</summary>
+    public static EntityCategory CategoryOf(string meta) => meta switch
         {
             // NPCs FIRST: friendly NPCs (Alva, vendors…) live under "Metadata/Monsters/NPC/…", so the
             // "/NPC/" check must precede "/Monsters/" or they'd be miscategorized as combat monsters
@@ -1808,9 +1888,6 @@ public sealed partial class Poe2Live
             _ when meta.Contains("/Terrain/", StringComparison.Ordinal)     => EntityCategory.Object,
             _                                                              => EntityCategory.Other,
         };
-        _category[entity] = c;
-        return c;
-    }
 
     /// <summary>True for "/Chests/" entities that are destructible scenery (urns, vases, pots…) not loot chests.</summary>
     private static bool IsBreakableProp(string meta) =>
@@ -1829,6 +1906,7 @@ public sealed partial class Poe2Live
     /// <summary>True for "/Monsters/" entities that aren't real fight targets (effects / summons).</summary>
     private static bool IsNonCombat(string meta) =>
         meta.Contains("MonsterMods", StringComparison.Ordinal) ||
+        meta.Contains("Tornado", StringComparison.OrdinalIgnoreCase) ||   // SandGolemancerTornado has a health pool (✓ live 2026-12-24)
         meta.Contains("Summoned", StringComparison.Ordinal) ||
         meta.Contains("/Daemon/", StringComparison.Ordinal) ||
         meta.Contains("Invisible", StringComparison.Ordinal);
@@ -1878,7 +1956,7 @@ public sealed partial class Poe2Live
     public ExpeditionUiScan ScanExpeditionUi(nint inGameState, bool wantTexts)
     {
         var texts = new List<string>();
-        var uiRoot = Ptr(inGameState + Poe2.InGameState.UiRoot);
+        var uiRoot = _ui.Root(inGameState);
         if (uiRoot == 0) return new ExpeditionUiScan(0, texts);
         const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
         nint hud = 0;

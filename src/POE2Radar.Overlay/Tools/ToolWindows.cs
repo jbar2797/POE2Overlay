@@ -80,12 +80,12 @@ public sealed partial class ToolWindows : IDisposable
     private void Post(Action a) { if (_disposed) return; _queue.Enqueue(a); PostMessageW(_sheet, WmRun, 0, 0); }
 
     private double Zoom => ZoomFor(_game);
-    private double ZoomFor(Rectangle game) => Math.Clamp(game.Height / 1080.0 * Math.Clamp(Scale(), 0.7, 1.6), 0.5, 3);
+    private double ZoomFor(Rectangle game) => Math.Clamp(OverlayPen.WindowScale(game.Width, game.Height) * Math.Clamp(Scale(), 0.7, 1.6), 0.5, 5);
 
     private void Place(nint game)
     {
         _gameHwnd = game; OverlayNative.GetCursorPos(out var p); _anchor = new Point(p.X, p.Y);
-        if (OverlayNative.GetWindowRect(game, out var r)) _game = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+        if (OverlayNative.GetClientArea(game, out var r)) _game = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
     }
 
     // ── Pages ──
@@ -173,7 +173,7 @@ public sealed partial class ToolWindows : IDisposable
         int w = (int)(_price.Width * Zoom), h = Math.Min((int)Math.Ceiling(_price.Height * Zoom), _game.Height - 12); int x, y;
         if (_notice) { x = Math.Min(_anchor.X + 18, _game.Right - w - 8); y = Math.Min(_anchor.Y + 18, _game.Bottom - h - 8); }
         else if (_moved is { } m) { x = m.X; y = m.Y; }
-        else { var side = (int)(_game.Height * (986 / 1600.0)); x = _anchor.X - _game.Left > _game.Width / 2 ? _game.Right - side - w : _game.Left + side; y = _game.Top + 6; }
+        else { var side = (int)(_game.Height * (986 / 1600.0) + Core.Game.UiLayout.ExpectedMargin(_game.Width, _game.Height)); x = _anchor.X - _game.Left > _game.Width / 2 ? _game.Right - side - w : _game.Left + side; y = _game.Top + 6; }
         Size(_price, new Rectangle(Math.Clamp(x, _game.Left, Math.Max(_game.Left, _game.Right - w)), Math.Clamp(y, _game.Top, Math.Max(_game.Top, _game.Bottom - h)), w, h), true);
     }
 
@@ -181,7 +181,7 @@ public sealed partial class ToolWindows : IDisposable
     {
         if (!OverlayNative.GetWindowRect(_price.Hwnd, out var r)) return;
         int w = (int)(_tip.Width * Zoom), h = Math.Min((int)(_tip.Height * Zoom), _game.Height - 12), x = r.Left - _game.Left >= w + 8 ? r.Left - w - 4 : r.Right + 4;
-        _tip.Visible = show; Size(_tip, new Rectangle(x, Math.Clamp(r.Top + (int)(_tipRow * Zoom) - 8, _game.Top + 6, Math.Max(_game.Top + 6, _game.Bottom - h - 6)), w, h), show);
+        _tip.Visible = show; Size(_tip, new Rectangle(Math.Clamp(x, _game.Left, Math.Max(_game.Left, _game.Right - w)), Math.Clamp(r.Top + (int)(_tipRow * Zoom) - 8, _game.Top + 6, Math.Max(_game.Top + 6, _game.Bottom - h - 6)), w, h), show);
     }
 
     private void PlaceRegex()

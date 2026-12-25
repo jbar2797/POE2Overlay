@@ -22,9 +22,11 @@ namespace POE2Radar.Core.Game;
 public sealed class Poe2CurrencyExchange
 {
     private readonly MemoryReader _reader;
+    private readonly GameUi _ui;
     private nint _panel; // cached panel element (0 = closed / unresolved)
 
-    public Poe2CurrencyExchange(MemoryReader reader) => _reader = reader;
+    /// <param name="ui">The UI tree to share with the other readers of the same thread; null = its own.</param>
+    public Poe2CurrencyExchange(MemoryReader reader, GameUi? ui = null) { _reader = reader; _ui = ui ?? new GameUi(reader); }
 
     /// <summary>One order-book row: amounts the order receives/gives + listed stock. Ratio is Get/Give.</summary>
     public readonly record struct StockEntry(int Get, int Give, int ListedCount)
@@ -86,24 +88,34 @@ public sealed class Poe2CurrencyExchange
     private nint ResolvePanel(nint inGameState)
     {
         // Fast path: revalidate the cached panel (still visible + still carries an offered stock vector).
-        if (_panel != 0 && Visible(_panel) && IsStockVec(_panel + Poe2.CurrencyExchange.OfferedStockVec))
+        if (_panel != 0 && Visible(_panel) && IsPanel(_panel))
             return _panel;
-        _panel = 0;
-        var gameUi = Ptr(inGameState + Poe2.InGameState.UiRoot);
-        if (gameUi == 0 || !Children(gameUi, out var first, out var n)) return 0;
-        for (long i = 0; i < n; i++)
-        {
-            var child = Ptr(first + (nint)(i * 8));
-            if (child == 0 || !Visible(child)) continue;          // panel-open gate (hidden children skipped)
-            if (IsStockVec(child + Poe2.CurrencyExchange.OfferedStockVec)
-                && IsStockVec(child + Poe2.CurrencyExchange.WantedStockVec))
-                return _panel = child;
-        }
-        return 0;
+        return _panel = _ui.FindPanel("exchange", inGameState, IsPanel);
     }
 
-    /// <summary>True when the std::vector at <paramref name="vecAddr"/> looks like a real stock list: a clean
-    /// stride-0x10 array with ≥1 priced order (Get&gt;0 &amp;&amp; Give&gt;0 &amp;&amp; ListedCount&gt;0) among its first entries.</summary>
+    /// <summary>Other elements hold vectors at the same two offsets: the controller's button bar and a 57x57 skill icon did (✓ live 2026-12-24),
+    /// and the guide showed up out of nowhere with their garbage. So: the quantity box, the size of a window, and two real order books.</summary>
+    private bool IsPanel(nint el)
+        => Children(el, out _, out var n) && n > Poe2.CurrencyExchange.HaveQtyChildIndex
+           && _reader.TryReadStruct<float>(el + Poe2.UiElement.SizeW, out var w) && _reader.TryReadStruct<float>(el + Poe2.UiElement.SizeH, out var h) && w >= MinSize && h >= MinSize
+           && IsStockVec(el + Poe2.CurrencyExchange.OfferedStockVec) && IsStockVec(el + Poe2.CurrencyExchange.WantedStockVec);
+
+    private const float MinSize = 300f;   // interface units (the screen is 1600 high)
+
+    /// <summary>Whether these are the orders of one side: every one with both amounts and a stock, and only the last may be the "everything
+    /// below" row.</summary>
+    public static bool IsBook(IReadOnlyList<StockEntry> side)
+    {
+        for (var i = 0; i < side.Count; i++)
+        {
+            var e = side[i];
+            if (e.ListedCount <= 0 || !(e.Get > 0 && e.Give > 0) && !(e.IsRest && i > 0 && i == side.Count - 1)) return false;
+        }
+        return side.Count > 0;
+    }
+
+    /// <summary>True when the std::vector at <paramref name="vecAddr"/> is a real stock list: a clean
+    /// stride-0x10 array that holds an order book (<see cref="IsBook"/>).</summary>
     private bool IsStockVec(nint vecAddr)
     {
         if (!_reader.TryReadStruct<StdVector>(vecAddr, out var v) || v.First == 0) return false;
@@ -111,13 +123,7 @@ public sealed class Poe2CurrencyExchange
         if (bytes <= 0 || bytes > 0x80000 || bytes % Poe2.CurrencyExchange.EntryStride != 0) return false;
         var count = bytes / Poe2.CurrencyExchange.EntryStride;
         if (count is < 1 or > 5000) return false;
-        var probe = (int)System.Math.Min(count, 4);
-        for (var k = 0; k < probe; k++)
-        {
-            var e = ReadEntry(v.First + (nint)(k * Poe2.CurrencyExchange.EntryStride));
-            if (e.Get > 0 && e.Give > 0 && e.ListedCount > 0) return true;
-        }
-        return false;
+        return IsBook(ReadStock(vecAddr));
     }
 
     private List<StockEntry> ReadStock(nint vecAddr)

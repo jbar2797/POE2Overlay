@@ -99,7 +99,7 @@ internal static class RadarLog
     }
 
     private static string? _attachInfo, _windowInfo;
-    private static int _winW = -1, _winH = -1;
+    private static int _winW = -1, _winH = -1, _winMargin = -1;
 
     /// <summary>Record the attached game process (name, PID, main-module base/size) in the log.</summary>
     public static void NoteAttach(string processName, int pid, nint moduleBase, uint moduleSize)
@@ -109,11 +109,11 @@ internal static class RadarLog
     }
 
     /// <summary>Record the game window client size (logged when it is first seen or changes).</summary>
-    public static void NoteGameWindow(int width, int height)
+    public static void NoteGameWindow(int width, int height, int margin)
     {
-        if (width == _winW && height == _winH) return;   // per-frame call: no allocation unless it changed
-        _winW = width; _winH = height;
-        _windowInfo = $"{width}x{height}";
+        if (width == _winW && height == _winH && margin == _winMargin) return;   // per-frame call: no allocation unless it changed
+        _winW = width; _winH = height; _winMargin = margin;
+        _windowInfo = $"{width}x{height}" + (margin > 0 ? $", interface {margin} px in from each side" : "");
         WriteRaw("INFO", "Game window: " + _windowInfo);
     }
 
