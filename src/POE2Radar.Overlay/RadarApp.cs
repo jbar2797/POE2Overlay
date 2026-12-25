@@ -1100,8 +1100,8 @@ public sealed class RadarApp : IDisposable
 
         // Summary (API + subtitle source): best price each side + the spread between them, all have-per-want.
         var parts = new List<string>(3);
-        if (offered.Count > 0) parts.Add($"buy @ {bestOfferedRatio:0.##}:1");
-        if (wanted.Count > 0) parts.Add($"bid {bestWantedRatio:0.##}:1");
+        if (offered.Count > 0) parts.Add($"buy @ {OverlayRenderer.Rate(bestOfferedRatio)}");
+        if (wanted.Count > 0) parts.Add($"bid {OverlayRenderer.Rate(bestWantedRatio)}");
         if (offered.Count > 0 && wanted.Count > 0 && bestOfferedRatio > 0 && bestWantedRatio > 0)
         {
             var spreadPct = System.Math.Abs(bestOfferedRatio - bestWantedRatio) / System.Math.Min(bestOfferedRatio, bestWantedRatio) * 100.0;
@@ -1118,7 +1118,7 @@ public sealed class RadarApp : IDisposable
         {
             if (haveQty <= 0)
             {
-                fillNote = $"Best rate {bestOfferedRatio:0.##}:1. Fill in I Have.";
+                fillNote = $"Best rate {OverlayRenderer.Rate(bestOfferedRatio)}. Fill in I Have.";
             }
             else
             {
@@ -1136,7 +1136,7 @@ public sealed class RadarApp : IDisposable
                 {
                     // not even one whole want-unit fills — show the fractional result + effective rate
                     var eff = received > 0 ? (haveQty - remaining) / received : bestOfferedRatio;
-                    fillNote = $"{haveQty:N0} gives {received:0.##} ({eff:0.##}:1)";
+                    fillNote = $"{haveQty:N0} gives {received:0.##} ({OverlayRenderer.Rate(eff)})";
                 }
                 else
                 {
@@ -1153,8 +1153,8 @@ public sealed class RadarApp : IDisposable
                     var effRate = payForWhole / (double)whole;
                     var leftover = haveQty - payForWhole;
                     fillNote = leftover > 0
-                        ? $"Spend {payForWhole:N0}, get {whole:N0} ({effRate:0.##}:1), {leftover:N0} left"
-                        : $"Spend {payForWhole:N0}, get {whole:N0} ({effRate:0.##}:1)";
+                        ? $"Spend {payForWhole:N0}, get {whole:N0} ({OverlayRenderer.Rate(effRate)}), {leftover:N0} left"
+                        : $"Spend {payForWhole:N0}, get {whole:N0} ({OverlayRenderer.Rate(effRate)})";
                 }
             }
         }

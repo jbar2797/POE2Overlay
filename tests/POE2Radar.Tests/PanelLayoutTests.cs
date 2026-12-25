@@ -80,6 +80,22 @@ public sealed class PanelLayoutTests
     }
 
     [Fact]
+    public void Exchange_with_a_controller_is_read_from_its_tables()
+    {
+        // Live 2026-12-24: buying Chaos with Divine.
+        static string R(string v) => $" <kalguurlightgrey>{{{v}}} : <kalguurlightgrey>{{1}}";
+        var sell = Poe2CurrencyExchange.FromTable([(R("24.83"), "298"), (R("24.80"), "372"), (R("24.60"), "1,476"), ("< " + R("24.56"), "9,999")], available: true);
+        Assert.Equal([12, 15, 60], sell.Select(e => e.ListedCount));              // in Divine, what the player pays
+        Assert.Equal(24.83, 1 / sell[0].Ratio, 3);
+        Assert.True(sell[0].Ratio < sell[1].Ratio);                               // the best one first
+        var buy = Poe2CurrencyExchange.FromTable([(R("24.90"), "60"), (R("25"), "6,956")], available: false);
+        Assert.Equal(24.90, buy[0].Get / (double)buy[0].Give, 3); Assert.Equal(6956, buy[1].ListedCount);
+        Assert.Equal((1d, 1234.5), Poe2CurrencyExchange.ParseRatio("<a>{1} : <a>{1,234.5}"));
+        Assert.Null(Poe2CurrencyExchange.ParseRatio("Ratio"));
+        Assert.Equal("1:24.83", OverlayRenderer.Rate(sell[0].Ratio)); Assert.Equal("487:1", OverlayRenderer.Rate(487));
+    }
+
+    [Fact]
     public void Only_untouched_map_colors_are_lightened()
     {
         var old = new POE2Radar.Overlay.Config.TerrainSettings { InteriorColor = "#506482", InteriorOpacity = 0.118f, EdgeColor = "#FF0000", EdgeOpacity = 0.706f };

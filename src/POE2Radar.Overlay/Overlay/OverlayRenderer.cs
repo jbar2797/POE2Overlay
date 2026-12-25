@@ -1277,6 +1277,9 @@ public sealed class OverlayRenderer : IDisposable
     /// green; the deepest single tier (best ratio you can actually move size at) is amber. A one-line note
     /// shows the competition (other sellers, the OFFERED side's best). Screen-space; mirrors DrawRuneforge's
     /// brush/text reuse. NOTE: volume units (raw ListedCount vs ×Give/Get) pending in-game validation.</summary>
+    /// <summary>What is paid per unit received. Selling the dearer one, the other way around: "1:24.75", not "0.04:1".</summary>
+    internal static string Rate(double paid) => paid <= 0 ? "" : paid >= 1 ? $"{paid:0.##}:1" : $"1:{1 / paid:0.##}";
+
     private void DrawCurrencyExchange(ID2D1RenderTarget rt, RenderContext ctx)
     {
         if (!ctx.ExchangeOpen) return;
@@ -1316,9 +1319,9 @@ public sealed class OverlayRenderer : IDisposable
         float lx = x + pad, rx = x + w - pad, cy = y + head;
 
         // Best sell/buy ratios + spread, at a glance.
-        var sub = $"Sell {top.Ratio:0.##}:1";
+        var sub = $"Sell {Rate(top.Ratio)}";
         if (buy.Count > 0 && buy[0].Ratio > 0 && top.Ratio > 0)
-            sub += $", buy {buy[0].Ratio:0.##}:1, spread {Math.Abs(top.Ratio - buy[0].Ratio) / Math.Min(top.Ratio, buy[0].Ratio) * 100.0:0.#}%";
+            sub += $", buy {Rate(buy[0].Ratio)}, spread {Math.Abs(top.Ratio - buy[0].Ratio) / Math.Min(top.Ratio, buy[0].Ratio) * 100.0:0.#}%";
         pen.Text(sub, Face.Small, lx, cy, small, Skin.Mail, rx - lx);
         cy += small;
 
@@ -1344,7 +1347,7 @@ public sealed class OverlayRenderer : IDisposable
             var mark = i == 0 ? Skin.Good : i == deepIdx ? Skin.Wait : (Color4?)null;
             var bw = MathF.Max(2f, (float)r.Stock / maxStock * barMax);
             pen.Fill(new Vortice.RawRectF(barX, cy + pen.U(5), barX + bw, cy + row - pen.U(5)), mark ?? Skin.Edge, 2f);
-            pen.Text($"{r.Ratio:0.##}:1", i == 0 ? Face.Strong : Face.Body, lx, cy, row, mark ?? Skin.Ivory2);
+            pen.Text(Rate(r.Ratio), i == 0 ? Face.Strong : Face.Body, lx, cy, row, mark ?? Skin.Ivory2);
             pen.TextRight(r.CumStock.ToString("N0"), Face.Body, rx, cy, row, mark ?? Skin.Ivory2);
             cy += row;
         }

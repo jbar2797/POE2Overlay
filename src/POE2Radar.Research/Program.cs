@@ -237,6 +237,9 @@ if (HasFlag(args, "--ritual-rewards"))
 if (HasFlag(args, "--tooltip-capture"))
     return RunTooltipCapture(process, reader);
 
+if (HasFlag(args, "--exchange-watch"))
+    return POE2Radar.Research.ExchangeWatch.Run(process, reader, TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "exchange.txt"), TryGetIntArg(args, "--minutes") ?? 15);
+
 if (HasFlag(args, "--play-watch"))
     return POE2Radar.Research.PlayWatch.Run(process, reader, TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "play-watch"), TryGetIntArg(args, "--minutes") ?? 30);
 

@@ -2,6 +2,13 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## 0.28.1 (2026-12-24)
+
+### Fixed
+
+- **The "Selling guide" shows up at the Currency Exchange with a controller.** That window is a different one inside the game, so the guide now reads its two trade tables.
+- Rates below one are written the readable way around: 1:24.75 instead of 0.04:1.
+
 ## 0.28.0 (2026-12-24)
 
 ### Changed
@@ -14,7 +21,6 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 - **The map closes under the game's screens**: character, stash, vendors, Currency Exchange and the pause menu.
 - **Every Abyss coffer is a chest on the map.** Only the rare ones were. The others left the finished pit as the only marker.
 - **With a controller, the item you have selected gets its price**, the price check (F2) reads it, and panels keep off its tooltip, like with the mouse.
-- The Currency Exchange guide finds the order book by its shape, so it no longer depends on where the controller's window keeps it.
 - Opened chests leave the map.
 
 ## 0.27.1 (2026-12-24)
