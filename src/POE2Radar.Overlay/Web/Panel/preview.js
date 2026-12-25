@@ -76,7 +76,7 @@ function mapSvg() {
     const art = store.rules.includes(r) ? ruleIcon(r) : isOn('gameIcons') && { Rare: 'RareMonsterAlive', Unique: 'UniqueMonsterAlive' }[e.rarity];
     if (art) {   // sizes follow OverlayRenderer.IconSide / DrawBadge
       const [x, y] = at(e.x + 0.5, e.y + 0.5), skull = /^(Rare|Unique)MonsterAlive$/.test(art);
-      const side = (14 + r.size * 2.7) * (value('gameIconScale') ?? 1) * (art === 'UniqueMonsterAlive' ? 1.25 : 1), alpha = dim ? 0.5 : r.opacity ?? 1;
+      const side = (10 + r.size * 1.9) * (value('gameIconScale') ?? 1) * (art === 'UniqueMonsterAlive' ? 1.25 : 1), alpha = dim ? 0.5 : r.opacity ?? 1;
       return svg('g', {}, !skull && svg('circle', { cx: x, cy: y, r: side * 0.58, fill: '#0e1114', 'fill-opacity': 0.82 * alpha, stroke: '#38424a' }), gameIconSvg(art, x, y, side, alpha));
     }
     const [x, y] = at(e.x + 0.5, e.y + 0.5), s = r.size * SCALE;

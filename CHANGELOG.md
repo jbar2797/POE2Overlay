@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## 0.28.2 (2026-12-24)
+
+### Changed
+
+- **Icons on the map are about 30% smaller.** "Game icon size" on the Map page still makes them bigger or smaller, and 1× is now the smaller size.
+
 ## 0.28.1 (2026-12-24)
 
 ### Fixed
