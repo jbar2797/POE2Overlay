@@ -228,6 +228,20 @@ public sealed class MapDotTests : IDisposable
         Assert.Contains(new SeenMemory().Update([], [Coffer(rarity)], FarAway, true, true), e => e.Id == 2);
     }
 
+    // The Depths' own chests carry no map icon, so theirs comes from the path: it was the pit's (2026-12-24).
+    [Theory]
+    [InlineData("AbyssDepthsChest")]
+    [InlineData("AbyssDepthsChestLarge")]
+    [InlineData("AbyssDepthsFinalTicketChest")]
+    [InlineData("AbyssDepthsFinalChanceChestRare")]
+    public void Depths_chest_has_the_coffer_icon(string name)
+    {
+        var chest = Dot("Metadata/Chests/Abyss/" + name);
+        Assert.True(Shown(chest));
+        Assert.Equal("AbyssChestActive", POE2Radar.Overlay.GameIcons.For(chest, null));
+        Assert.Equal("AbyssPitActive", POE2Radar.Overlay.GameIcons.ForPath("Metadata/MiscellaneousObjects/Abyss/AbyssFinalNodeBase"));
+    }
+
     [Fact]
     public void Pit_still_to_do_is_never_hidden() => Assert.Empty(SeenMemory.PitsUnderCoffers([DonePit with { Done = false }, Coffer(Rarity.Magic)], []));
 

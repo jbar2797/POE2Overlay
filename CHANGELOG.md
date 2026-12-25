@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## 0.28.4 (2026-12-24)
+
+### Fixed
+
+- **Chests in the Abyssal Depths have the coffer icon.** They showed the icon of an Abyss pit.
+
 ## 0.28.3 (2026-12-24)
 
 ### Fixed
