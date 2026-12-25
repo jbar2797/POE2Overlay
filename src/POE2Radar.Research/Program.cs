@@ -237,6 +237,9 @@ if (HasFlag(args, "--ritual-rewards"))
 if (HasFlag(args, "--tooltip-capture"))
     return RunTooltipCapture(process, reader);
 
+if (HasFlag(args, "--play-watch"))
+    return POE2Radar.Research.PlayWatch.Run(process, reader, TryGetStrArg(args, "--out") ?? Path.Combine(Path.GetTempPath(), "play-watch"), TryGetIntArg(args, "--minutes") ?? 30);
+
 if (HasFlag(args, "--controller-ui"))
     return POE2Radar.Research.ControllerUi.Run(process, reader);
 

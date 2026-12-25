@@ -46,13 +46,48 @@ public sealed class TerrainBitmap : IDisposable
     {
         if (_bitmap is not null && (inTransition || areaHash != _builtForAreaHash || !style.Equals(_builtForStyle)))
         {
-            _bitmap.Dispose(); _bitmap = null; _builtForAreaHash = 0;
+            DropBitmap(); _builtForAreaHash = 0;
         }
         if (inTransition || width <= 0 || height <= 0) return;
         if (_bitmap is not null && width == _builtForWidth && height == _builtForHeight
             && areaHash == _builtForAreaHash && style.Equals(_builtForStyle)
             && ReferenceEquals(walkable, _builtForData)) return;
         BuildFrom(walkable, width, height, areaHash, style);
+    }
+
+    /// <summary>Draws it with <paramref name="place"/> (grid to screen). Within <paramref name="clear"/> grid cells of the player it fades out, down
+    /// to half its strength: that is where the game has to be seen. 0 = the same strength everywhere.</summary>
+    public void Draw(System.Numerics.Matrix3x2 place, System.Numerics.Vector2 player, float clear, float opacity)
+    {
+        if (_bitmap is null) return;
+        var before = _renderTarget.Transform; var all = new Rect(0, 0, _builtForWidth, _builtForHeight);
+        _renderTarget.Transform = place;
+        if (clear <= 0f) _renderTarget.DrawBitmap(_bitmap, opacity, BitmapInterpolationMode.Linear, all);
+        else
+        {
+            if (_fade is null || _fadeOpacity != opacity)
+            {
+                _fade?.Dispose(); _fadeOpacity = opacity;
+                using var stops = _renderTarget.CreateGradientStopCollection([new GradientStop(0f, new Color4(0f, 0f, 0f, opacity * 0.45f)), new GradientStop(0.35f, new Color4(0f, 0f, 0f, opacity * 0.55f)), new GradientStop(1f, new Color4(0f, 0f, 0f, opacity))]);
+                _fade = _renderTarget.CreateRadialGradientBrush(new RadialGradientBrushProperties { RadiusX = 1f, RadiusY = 1f }, stops);
+            }
+            _fade.Center = player; _fade.RadiusX = _fade.RadiusY = clear;
+            _paint ??= _renderTarget.CreateBitmapBrush(_bitmap, new BitmapBrushProperties(ExtendMode.Clamp, ExtendMode.Clamp, BitmapInterpolationMode.Linear));
+            _area ??= ((ID2D1Factory)_renderTarget.Factory).CreateRectangleGeometry(all);
+            _renderTarget.FillGeometry(_area, _paint, _fade);
+        }
+        _renderTarget.Transform = before;
+    }
+
+    private ID2D1RadialGradientBrush? _fade;
+    private float _fadeOpacity;
+    private ID2D1BitmapBrush? _paint;             // of the current bitmap
+    private ID2D1RectangleGeometry? _area;
+
+    private void DropBitmap()
+    {
+        _paint?.Dispose(); _paint = null; _area?.Dispose(); _area = null;
+        _bitmap?.Dispose(); _bitmap = null;
     }
 
     private void BuildFrom(byte[] walkable, int w, int h, uint areaHash, TerrainStyle style)
@@ -103,7 +138,7 @@ public sealed class TerrainBitmap : IDisposable
             }
         }
 
-        _bitmap?.Dispose();
+        DropBitmap();
         var props = new BitmapProperties(new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied));
         // Premultiply alpha so D2D blends correctly.
         for (var i = 0; i < pixels.Length; i += 4)
@@ -135,7 +170,7 @@ public sealed class TerrainBitmap : IDisposable
 
     public void Dispose()
     {
-        _bitmap?.Dispose();
-        _bitmap = null;
+        DropBitmap();
+        _fade?.Dispose(); _fade = null;
     }
 }

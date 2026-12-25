@@ -38,6 +38,15 @@ public sealed class RadarSettings
     // Map markers use the game's own icons (Overlay/GameIcons.cs); off = the drawn shapes of the display rules.
     public bool GameIcons { get; set; } = true;
     public float GameIconScale { get; set; } = 1f;
+    /// <summary>Strength of everything drawn on the map (0.2 to 1): terrain, icons, dots, routes.</summary>
+    public float MapOpacity { get; set; } = 0.85f;
+    /// <summary>The terrain fades out around the player, where the fight is.</summary>
+    public bool MapClearCenter { get; set; } = true;
+    /// <summary>No map while a screen of the game is open (inventory, vendor, exchange, pause menu).</summary>
+    public bool HideMapOnScreens { get; set; } = true;
+    // One-time guards: the lighter map colors, and the Abyss coffer rule.
+    public bool MapLookV1 { get; set; }
+    public bool CofferRuleV1 { get; set; }
     // Text of a display rule next to a game icon (the drawn shapes always keep theirs).
     public bool ShowIconLabels { get; set; } = true;
     // Always mark alive hostile RARE and UNIQUE (boss) monsters on the map: one with no enabled display rule
@@ -508,16 +517,24 @@ public sealed class HpBarSettings
 /// <summary>
 /// Walkable-terrain bitmap styling: the interior "wash" over walkable cells and the brighter
 /// outline drawn on walkable cells bordering a wall/edge. Color is <c>#RRGGBB</c>; opacity is 0..1
-/// (baked into the per-pixel alpha). Defaults reproduce the formerly hardcoded look exactly:
-/// interior <c>#506482</c> @ ~30/255, edge <c>#3CDCFF</c> @ ~180/255. The per-area terrain bitmap
+/// (baked into the per-pixel alpha). The defaults are light on
+/// purpose: the game has to be seen through the map. The per-area terrain bitmap
 /// is rebuilt when any of these change.
 /// </summary>
 public sealed class TerrainSettings
 {
     public string InteriorColor { get; set; } = "#506482";
-    public float InteriorOpacity { get; set; } = 0.118f; // → 30/255
-    public string EdgeColor { get; set; } = "#3CDCFF";
-    public float EdgeOpacity { get; set; } = 0.706f;      // → 180/255
+    public float InteriorOpacity { get; set; } = 0.03f;
+    public string EdgeColor { get; set; } = "#BEE6F5";
+    public float EdgeOpacity { get; set; } = 0.62f;
+
+    /// <summary>One-time: whoever never touched the old look (0.118 / #3CDCFF at 0.706, too heavy to see the game through) gets the new one.</summary>
+    public void LightenIfStock()
+    {
+        var light = new TerrainSettings();
+        if (InteriorColor.Equals("#506482", StringComparison.OrdinalIgnoreCase) && MathF.Abs(InteriorOpacity - 0.118f) < 0.002f) InteriorOpacity = light.InteriorOpacity;
+        if (EdgeColor.Equals("#3CDCFF", StringComparison.OrdinalIgnoreCase) && MathF.Abs(EdgeOpacity - 0.706f) < 0.002f) (EdgeColor, EdgeOpacity) = (light.EdgeColor, light.EdgeOpacity);
+    }
 }
 
 /// <summary>
@@ -791,6 +808,7 @@ public sealed class RadarStyles
         new() { Name = "Ritual",     Match = new() { "Leagues/Ritual/" }, Categories = new() { "Object", "Other" },  Shape = "Star",     Color = "#FF3355", Opacity = 1f, Size = 7f },
         new() { Name = "Breach",     Match = new() { "Brequel/BrequelInitiator" }, Categories = new() { "Object", "Other" },  Shape = "Portal",   Color = "#A64DFF", Opacity = 1f, Size = 7f },
         new() { Name = "Abyss",      Match = new() { "Abyss/AbyssFinalNode" }, Categories = new() { "Object", "Other" }, Shape = "Diamond", Color = "#9BE22D", Opacity = 1f, Size = 7f },
+        new() { Name = "Abyss coffer", Match = new() { "Chests/Abyss/" }, Categories = new() { "Chest" }, Shape = "Chest", Color = "#9BE22D", Opacity = 1f, Size = 7f },
         // Match the league-strongbox DIRECTORY only ("Metadata/Chests/StrongBoxes/…") and gate to
         // Chest. The bare "Strongbox" term was too broad twice over: it tagged the box's spawned Vaal
         // guards (…Strongbox monsters — now excluded by the Chest gate) AND ordinary area chests that

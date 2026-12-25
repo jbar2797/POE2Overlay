@@ -59,6 +59,9 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   of the root, and pass `rescale: true` to `TryUiElementRect` for what is in one (parent and child scale differently off 16:10). There is no mouse in
   controller mode: whatever depends on the cursor needs a fallback (`RadarApp._controllerMode`). Check with Research `--controller-ui`.
   Atlas and Ritual confirmed live; the Temple, Exchange and Runeforge windows not yet.
+- `Game/Poe2Live.Screen.cs` — **what covers the world**: `ScreenOpen` (pause menu = one more active game state; any window with a controller hides the element named `HUD`; ✓ live
+  2026-12-24; the map's own visible bit stays on under both) and `TryControllerFocus`, the slot the controller has selected: **the controller's mouse cursor**. Whatever reads
+  the cursor asks it first. With the mouse a window is told by its size and by not having been there always (`RadarApp.UpdateGameWindows`). `GameScreen` tells the renderer.
 - `Game/UiLayout.cs` — **interface units to pixels, for any window**: scale per axis plus the empty side margin the game leaves when the window is wider
   than 2.4:1 (read live, `AobPatterns.UiMargin`; ✓ 2026-12-24, 88 at 3424x1353). Every UI position goes through it; the 3D world does NOT have the margin
   (`Overlay/WorldProjection.cs`). The window is its client area in real pixels (`OverlayNative.GetClientArea`, `app.manifest`). Drawn sizes are for 1080p:
@@ -135,6 +138,8 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   `POE2RADAR_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
 - Fixed mechanics (`rememberFinds`): `Core/Game/SeenMemory.cs` says what they are (Breach, the breach you defend, Abyss, Ritual, supply chest) and remembers them out of range (pure logic);
   `Poe2Live.ReadMechanic` reads the "finished" signal of each and `Poe2Live.SleepingFinds` the entity map the game has not switched on yet. Finished = `EntityDot.Done`, drawn in gray.
+- How far the game knows (✓ live 2026-12-24, Research `--play-watch`): awake entities to ~210 grid cells, asleep ones to ~290, nothing beyond, and an empty list when a map loads. Enemies
+  and mechanics can't be marked earlier than that; no tile gives an Abyss away. `--play-watch --out dir` records screens, order books and entities while playing.
 - Shrines: `SeenMemory.WatchShrines` decides that one was used (icon, aim flag, gone next to the player, its effect on the player) and keeps it off the map for the area. Not confirmed live yet.
 - Price check and regex menu (`priceCheck.*`, `regexMenu.*`): `Tools/ToolsHub.cs` ties it all, `Tools/ToolWindows.cs` has the WebView2 pop-ups over the game (own thread), `Tools/TradeSite.cs`
   the trade site with its limits (every request passes the 36-per-5-minutes gate: more earns a 10-minute block). `Core/Game/Poe2Live.Item.cs` reads the whole item and `ItemText.cs` writes it like the game's

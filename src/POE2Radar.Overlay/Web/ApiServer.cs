@@ -612,6 +612,9 @@ public sealed class ApiServer : IDisposable
         showPlayerBlip = _settings.ShowPlayerBlip,
         gameIcons = _settings.GameIcons,
         gameIconScale = _settings.GameIconScale,
+        mapOpacity = _settings.MapOpacity,
+        mapClearCenter = _settings.MapClearCenter,
+        hideMapOnScreens = _settings.HideMapOnScreens,
         showIconLabels = _settings.ShowIconLabels,
         alwaysMarkRareUnique = _settings.AlwaysMarkRareUnique,
         rememberRareUnique = _settings.RememberRareUnique,
@@ -745,6 +748,9 @@ public sealed class ApiServer : IDisposable
                 case "showTerrain" when TryBool(p.Value, out var b): _settings.ShowTerrain = b; applied.Add(p.Name); break;
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
                 case "gameIcons" when TryBool(p.Value, out var b): _settings.GameIcons = b; applied.Add(p.Name); break;
+                case "mapOpacity" when TryFloat(p.Value, out var f): _settings.MapOpacity = Math.Clamp(f, 0.2f, 1f); applied.Add(p.Name); break;
+                case "mapClearCenter" when TryBool(p.Value, out var b): _settings.MapClearCenter = b; applied.Add(p.Name); break;
+                case "hideMapOnScreens" when TryBool(p.Value, out var b): _settings.HideMapOnScreens = b; applied.Add(p.Name); break;
                 case "gameIconScale" when TryFloat(p.Value, out var f): _settings.GameIconScale = Math.Clamp(f, 0.5f, 2.5f); applied.Add(p.Name); break;
                 case "showIconLabels" when TryBool(p.Value, out var b): _settings.ShowIconLabels = b; applied.Add(p.Name); break;
                 case "alwaysMarkRareUnique" when TryBool(p.Value, out var b): _settings.AlwaysMarkRareUnique = b; applied.Add(p.Name); break;

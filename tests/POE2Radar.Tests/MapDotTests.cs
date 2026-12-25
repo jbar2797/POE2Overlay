@@ -177,4 +177,36 @@ public sealed class MapDotTests : IDisposable
         seen.Clear();
         Assert.True(ShrineOnMap(seen, View(Dot(ShrinePath)), [], AtShrine));          // another area
     }
+
+    // ── Abyss coffers (seen live 2026-12-24: only the rare ones showed, the others left the finished pit as the marker). ──
+    private static Poe2Live.EntityDot Coffer(Rarity rarity, bool opened = false) => Dot("Metadata/Chests/Abyss/AbyssChestCurrency", rarity: rarity) with { Id = 2, Opened = opened, Poi = true, IconId = "AbyssChestActive" };
+    private static readonly Poe2Live.EntityDot DonePit = Dot("Metadata/MiscellaneousObjects/Abyss/AbyssFinalNodeBase") with { Id = 3, Done = true, Poi = true, IconId = "AbyssPitActive" };
+
+    [Theory]
+    [InlineData(Rarity.Normal)]
+    [InlineData(Rarity.Magic)]
+    [InlineData(Rarity.Rare)]
+    public void Abyss_coffer_shows_as_a_chest_until_opened(Rarity rarity)
+    {
+        Assert.True(Shown(Coffer(rarity)));
+        Assert.Equal("AbyssChestActive", POE2Radar.Overlay.GameIcons.For(Coffer(rarity), null));
+        Assert.Contains(3u, SeenMemory.PitsUnderCoffers([DonePit], [Coffer(rarity)]));      // not hidden behind its pit
+        Assert.False(Shown(Coffer(rarity, opened: true)));
+        Assert.Empty(SeenMemory.PitsUnderCoffers([DonePit, Coffer(rarity, opened: true)], []));
+        Assert.Contains(new SeenMemory().Update([], [Coffer(rarity)], FarAway, true, true), e => e.Id == 2);
+    }
+
+    [Fact]
+    public void Pit_still_to_do_is_never_hidden() => Assert.Empty(SeenMemory.PitsUnderCoffers([DonePit with { Done = false }, Coffer(Rarity.Magic)], []));
+
+    [Fact]
+    public void Enemies_still_asleep_are_on_the_map_once()
+    {
+        var seen = new SeenMemory(); var pack = Dot("Metadata/Monsters/GutViper/GutViper@80", 9, 9, Rarity.Magic);
+        Assert.Single(seen.Update([], [pack], FarAway, true, true));
+        Assert.Empty(seen.Update([pack], [pack], FarAway, true, true));                        // woken up: the live dot
+        Assert.Empty(seen.Update([], [pack with { HpCur = 0 }], FarAway, true, true));
+        Assert.Empty(seen.Update([], [pack with { Targetable = false }], FarAway, true, true));
+        Assert.Empty(seen.Update([], [pack with { Reaction = 1 }], FarAway, true, true));
+    }
 }

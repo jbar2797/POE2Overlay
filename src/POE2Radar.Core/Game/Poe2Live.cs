@@ -66,6 +66,7 @@ public sealed partial class Poe2Live
     public GameUi Ui => _ui;
 
     /// <summary>Whether the game is showing its controller interface.</summary>
+    public nint UiRoot(nint inGameState) => _ui.Root(inGameState);
     public bool ControllerMode(nint inGameState) => _ui.Resolve(inGameState).Controller;
 
     public enum EntityCategory { Player, Monster, Npc, Chest, Transition, Object, Other }
@@ -404,8 +405,8 @@ public sealed partial class Poe2Live
         return dots;
     }
 
-    /// <summary>The fixed mechanics, shrines and chests in the SLEEPING map: what the game already knows but has not switched on, plus
-    /// what was left behind. ✓ live 2026-12-23. Call after <see cref="Entities"/> (shared caches).</summary>
+    /// <summary>The fixed mechanics, shrines, chests and monsters in the SLEEPING map: what the game already knows but has not switched on, plus
+    /// what was left behind. It reaches some 290 grid cells, the awake map 210; the game is told of nothing beyond (✓ live 2026-12-24). Call after <see cref="Entities"/> (shared caches).</summary>
     public List<EntityDot> SleepingFinds(nint areaInstance)
     {
         var dots = new List<EntityDot>();
@@ -413,6 +414,17 @@ public sealed partial class Poe2Live
             WalkEntities(areaInstance + AwakeOffset + (Poe2.AreaInstance.SleepingEntities - Poe2.AreaInstance.AwakeEntities), dots, findsOnly: true);
         return dots;
     }
+
+    /// <summary>Everything in the sleeping map, for the Research probes. Call after <see cref="Entities"/> (shared caches).</summary>
+    public List<EntityDot> SleepingAll(nint areaInstance)
+    {
+        var dots = new List<EntityDot>();
+        if (areaInstance == _entCacheKey)
+            WalkEntities(areaInstance + AwakeOffset + (Poe2.AreaInstance.SleepingEntities - Poe2.AreaInstance.AwakeEntities), dots, findsOnly: false);
+        return dots;
+    }
+
+    public string CurrentIcon(nint entity) => IconNow(entity);
 
     private void WalkEntities(nint map, List<EntityDot> dots, bool findsOnly)
     {
@@ -450,7 +462,7 @@ public sealed partial class Poe2Live
             if (_idAt.TryGetValue(entity, out var prevId) && prevId != id) EvictEntity(entity);
             _idAt[entity] = id;
 
-            if (findsOnly && Categorize(entity) != EntityCategory.Chest && !SeenMemory.IsFindPath(_meta.GetValueOrDefault(entity, ""))) continue;
+            if (findsOnly && Categorize(entity) is not (EntityCategory.Chest or EntityCategory.Monster) && !SeenMemory.IsFindPath(_meta.GetValueOrDefault(entity, ""))) continue;
 
             var world = EntityWorld(entity);
             if (world is not { } wv) continue;
@@ -481,7 +493,7 @@ public sealed partial class Poe2Live
             if (cat == EntityCategory.Monster)
             {
                 var flag = ReadTargetable(entity, out var hasFlag, out aimed);
-                if ((reaction & 0x7F) != 1) MonsterReads.Observe(id, flag, hpCur, hpMax);
+                if (!findsOnly && (reaction & 0x7F) != 1) MonsterReads.Observe(id, flag, hpCur, hpMax);
                 // Not trusted (never read 1 yet, or a patch moved it): show the effects too rather than hide every enemy.
                 if (MonsterReads.FlagTrusted) targetable = flag ?? hasFlag;
                 if (MonsterReads.HealthBroken && flag == true) hpCur = hpMax = 1;
@@ -1537,12 +1549,12 @@ public sealed partial class Poe2Live
     }
 
     /// <summary>The screen rectangles of the visible interface elements tall enough to be a window. Hundreds of reads: a few times a second. World thread.</summary>
-    public List<(float X, float Y, float W, float H)> TallElements(nint inGameState, float winW, float winH)
+    public List<(nint El, float X, float Y, float W, float H)> TallElements(nint inGameState, float winW, float winH)
     {
-        var found = new List<(float X, float Y, float W, float H)>(); var controller = _ui.Resolve(inGameState).Controller;
+        var found = new List<(nint El, float X, float Y, float W, float H)>(); var controller = _ui.Resolve(inGameState).Controller;
         foreach (var el in _ui.Candidates(inGameState))
             if (_reader.TryReadStruct<float>(el + Poe2.UiElement.SizeH, out var tall) && tall >= 600f    // of 1600: one read rules out nearly all of them
-                && TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h, rescale: controller)) found.Add((x, y, w, h));
+                && TryUiElementRect(el, winW, winH, out var x, out var y, out var w, out var h, rescale: controller)) found.Add((el, x, y, w, h));
         return found;
     }
 

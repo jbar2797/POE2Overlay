@@ -100,9 +100,11 @@ public sealed class OverlayRenderer : IDisposable
                 _legendRowRects.Clear();                   // the Temple Console covers the screen: no radar under it
                 DrawTemple(ctx, temple);
             }
+            else if (draw && ctx.InGame && ctx.Screen == GameScreen.Full)
+                _legendRowRects.Clear();                   // the pause menu or a window over everything: only what belongs to that window, below
             else if (draw && ctx.InGame)
             {
-                if (!ctx.Map.IsVisible)
+                if (!ctx.Map.IsVisible && ctx.Screen == GameScreen.None)
                 {
                     DrawPathsWorld(rt, ctx);               // ground lines when the map is closed (under bars and prices)
                     DrawExpeditionGround(rt, ctx);         // Grand Expedition minimal layer (route, next point, rare chests)
@@ -127,10 +129,10 @@ public sealed class OverlayRenderer : IDisposable
             {
                 DrawRuneforge(rt, ctx);
                 DrawRitualRewards(rt, ctx);            // value chips on the ritual tribute-shop tiles (screen-space)
-                DrawLootTags(rt, ctx);                 // value chips on the game's own loot tags (screen-space)
+                if (ctx.Screen != GameScreen.Full) DrawLootTags(rt, ctx);                 // value chips on the game's own loot tags (screen-space)
                 DrawHoverPrice(rt, ctx);               // price chip beside the hovered item's tooltip (screen-space)
                 DrawCurrencyExchange(rt, ctx);         // next to the exchange window
-                if (!ctx.AtlasOpen && ctx.Temple is null)   // about the area, not about a screen that covers it
+                if (!ctx.AtlasOpen && ctx.Temple is null && ctx.Screen == GameScreen.None)   // about the area, not about a screen that covers it
                 {
                     DrawMonolithPanel(rt, ctx);        // nearby-monolith reward list (screen-space)
                     DrawExpeditionPanel(rt, ctx);      // Grand Expedition plan order + totals (screen-space, left)
@@ -1453,6 +1455,8 @@ public sealed class OverlayRenderer : IDisposable
             ctx.WindowHeight * 0.5f + ctx.Map.ShiftY - 20f + ctx.OffsetY);
         var scale = ctx.Map.Zoom * (ctx.WindowHeight / 677f) * ctx.ScaleMul;
         var player = ctx.PlayerGrid;
+        _mapAlpha = ctx.MapOpacity;
+        var pits = SeenMemory.PitsUnderCoffers(ctx.Entities, ctx.Remembered ?? []);
 
         // Terrain bitmap, projected via the same affine grid→screen transform.
         if (ctx.ShowTerrain && ctx.Terrain is { } t)
@@ -1464,17 +1468,14 @@ public sealed class OverlayRenderer : IDisposable
                 ToByte(ci.B), ToByte(ci.G), ToByte(ci.R), ToByte(ci.A),
                 ToByte(ce.B), ToByte(ce.G), ToByte(ce.R), ToByte(ce.A));
             _terrain.EnsureBuiltRaw(t.Walkable, t.Width, t.Height, ctx.AreaHash, inTransition: false, terrainStyle);
-            if (_terrain.Bitmap is { } bmp)
+            if (_terrain.Bitmap is not null)
             {
                 var p00 = Project(new NumVec2(0, 0), player, center, scale);
                 var p10 = Project(new NumVec2(t.Width, 0), player, center, scale);
                 var p01 = Project(new NumVec2(0, t.Height), player, center, scale);
                 var ex = (p10 - p00) / t.Width;
                 var ey = (p01 - p00) / t.Height;
-                var prev = rt.Transform;
-                rt.Transform = new Matrix3x2(ex.X, ex.Y, ey.X, ey.Y, p00.X, p00.Y);
-                rt.DrawBitmap(bmp, 1f, BitmapInterpolationMode.Linear, new Rect(0, 0, t.Width, t.Height));
-                rt.Transform = prev;
+                _terrain.Draw(new Matrix3x2(ex.X, ex.Y, ey.X, ey.Y, p00.X, p00.Y), player, ctx.MapClearCenter ? ctx.WindowHeight * 0.42f / MathF.Max(0.01f, ex.Length()) : 0f, ctx.MapOpacity);
             }
         }
 
@@ -1492,9 +1493,14 @@ public sealed class OverlayRenderer : IDisposable
             {
                 var monster = e.Category == Poe2Live.EntityCategory.Monster;
                 if (monster && !ctx.ShowMonsters) continue;
-                if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata)) continue;
+                if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata) || pits.Contains(e.Id)) continue;
                 var rule = ctx.Resolve?.Invoke(e);
                 if (rule is { Hide: true }) continue;
+                if (monster && !SeenMemory.IsMonster(e))     // an enemy the game has not switched on yet: the same dot, a little fainter
+                {
+                    if (rule != null) DrawMark(rt, ctx, null, rule.Shape, ParseColor(rule.Color, rule.Opacity * 0.7f), rule.Size, Project(new NumVec2(e.Grid.X, e.Grid.Y), player, center, scale));
+                    continue;
+                }
                 if (rule is null && !(monster && ctx.MarkRareUnique)) continue;
                 var isUnique = monster && e.Rarity == Poe2Live.Rarity.Unique;
                 var st = isUnique ? ctx.Styles.MonsterUnique : ctx.Styles.MonsterRare;
@@ -1530,7 +1536,7 @@ public sealed class OverlayRenderer : IDisposable
             if (planChests && e.IconId.StartsWith("RewardChest", StringComparison.Ordinal)) continue;
             if (e.Category == Poe2Live.EntityCategory.Monster && (!e.IsAlive || !ctx.ShowMonsters)) continue;
             if (e.Category != Poe2Live.EntityCategory.Monster && SeenMemory.IsRitualExtra(e.Metadata)) continue;   // the altar is drawn once
-            if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata)) continue;
+            if (ctx.HideJunk && JunkFilter.IsJunk(e.Metadata) || pits.Contains(e.Id)) continue;
 
             var rule = ctx.Resolve?.Invoke(e);
             if (rule is { Hide: true }) continue;
@@ -1597,6 +1603,7 @@ public sealed class OverlayRenderer : IDisposable
         DrawEssences(rt, ctx, player, center, scale);
         DrawExpeditionPlan(rt, ctx, player, center, scale);   // Grand Expedition explosive-chain plan
 
+        _mapAlpha = 1f;
         // Player blip on top (toggleable — some prefer no self-marker).
         if (ctx.ShowPlayerBlip)
         {
@@ -1623,11 +1630,12 @@ public sealed class OverlayRenderer : IDisposable
             _line.Clear();
             _line.Add(center);
             foreach (var (gx, gy) in path.Points) _line.Add(Project(new NumVec2(gx, gy), player, center, scale));
-            Stroke(rt, _line, PathColor(path.ColorSlot), 2.4f, bend: 28f);
+            Stroke(rt, _line, PathColor(path.ColorSlot).Fade(_mapAlpha), 2.4f, bend: 28f);
         }
     }
 
     private readonly List<NumVec2> _line = new();   // scratch polyline
+    private float _mapAlpha = 1f;                    // MapOpacity while the map is being drawn
 
     /// <summary>A polyline with a dark edge, so it reads over bright ground. One geometry, so the joints don't double up.
     /// <paramref name="bend"/> (1080p pixels) rounds the corners: the curve starts that far from each one, or at half the
@@ -1650,7 +1658,7 @@ public sealed class OverlayRenderer : IDisposable
             sink.EndFigure(FigureEnd.Open);
             sink.Close();
         }
-        _bStyle!.Color = Skin.Steel.Fade(0.6f);
+        _bStyle!.Color = Skin.Steel.Fade(0.6f * color.A);
         rt.DrawGeometry(geo, _bStyle, width + 2.5f, _round);
         _bStyle.Color = color;
         rt.DrawGeometry(geo, _bStyle, width, _round);
@@ -1693,7 +1701,7 @@ public sealed class OverlayRenderer : IDisposable
     {
         if (_gameIcons!.Get(rt, name, (int)MathF.Round(side)) is null) return 0f;
         var r = side * 0.58f;
-        _bStyle!.Color = Skin.Steel.Fade(0.82f * opacity);
+        _bStyle!.Color = Skin.Steel.Fade(0.6f * opacity);
         rt.FillEllipse(new Ellipse(p, r, r), _bStyle);
         _bStyle.Color = Skin.Rivet.Fade(opacity);
         rt.DrawEllipse(new Ellipse(p, r, r), _bStyle, MathF.Max(1f, _pen!.S));
@@ -1716,6 +1724,7 @@ public sealed class OverlayRenderer : IDisposable
     private float DrawMark(ID2D1RenderTarget rt, RenderContext ctx, string? icon, string shape, Color4 color, float size, NumVec2 p, bool gray = false)
     {
         if (color.A <= 0f) return size;
+        color = color.Fade(_mapAlpha);
         if (gray) color = Skin.Mail.Fade(color.A);
         if (ctx.GameIcons && icon != null)
         {

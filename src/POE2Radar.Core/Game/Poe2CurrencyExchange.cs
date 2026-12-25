@@ -56,8 +56,8 @@ public sealed class Poe2CurrencyExchange
     {
         var panel = ResolvePanel(inGameState);
         if (panel == 0) return Book.Closed;
-        var offered = ReadStock(panel + Poe2.CurrencyExchange.OfferedStockVec);
-        var wanted = ReadStock(panel + Poe2.CurrencyExchange.WantedStockVec);
+        var offered = ReadStock(panel + Poe2.CurrencyExchange.OfferedStockVec + _shift);
+        var wanted = ReadStock(panel + Poe2.CurrencyExchange.WantedStockVec + _shift);
         if (offered.Count == 0 && wanted.Count == 0) return Book.Closed;
         return new Book(offered, wanted, true, ReadHaveQty(panel), panel);
     }
@@ -94,21 +94,34 @@ public sealed class Poe2CurrencyExchange
     }
 
     /// <summary>Other elements hold vectors at the same two offsets: the controller's button bar and a 57x57 skill icon did (✓ live 2026-12-24),
-    /// and the guide showed up out of nowhere with their garbage. So: the quantity box, the size of a window, and two real order books.</summary>
+    /// and the guide showed up out of nowhere with their garbage. So: the size of a window, and two real order books.</summary>
     private bool IsPanel(nint el)
-        => Children(el, out _, out var n) && n > Poe2.CurrencyExchange.HaveQtyChildIndex
-           && _reader.TryReadStruct<float>(el + Poe2.UiElement.SizeW, out var w) && _reader.TryReadStruct<float>(el + Poe2.UiElement.SizeH, out var h) && w >= MinSize && h >= MinSize
-           && IsStockVec(el + Poe2.CurrencyExchange.OfferedStockVec) && IsStockVec(el + Poe2.CurrencyExchange.WantedStockVec);
+        => _reader.TryReadStruct<float>(el + Poe2.UiElement.SizeW, out var w) && _reader.TryReadStruct<float>(el + Poe2.UiElement.SizeH, out var h) && w >= MinSize && h >= MinSize
+           && (HasBooks(el, _shift) || FindBooks(el));
 
+    // How far the two vectors are from the committed offsets. The controller's window is another class, and a patch moves both together.
+    private int _shift;
+    private bool HasBooks(nint el, int shift) => IsStockVec(el + Poe2.CurrencyExchange.OfferedStockVec + shift) && IsStockVec(el + Poe2.CurrencyExchange.WantedStockVec + shift);
+
+    private bool FindBooks(nint el)
+    {
+        for (var shift = -0x200; shift <= 0x400; shift += 8)
+            if (HasBooks(el, shift)) { _shift = shift; System.Console.WriteLine($"\n[exchange] order books at {shift:+0;-0;0} bytes from the known offsets"); return true; }
+        return false;
+    }
+
+    private const int MaxStock = 3_000_000;
     private const float MinSize = 300f;   // interface units (the screen is 1600 high)
 
     /// <summary>Whether these are the orders of one side: every one with both amounts and a stock, and only the last may be the "everything
-    /// below" row.</summary>
+    /// below" row. They are sorted by price, and text read as numbers gives stocks of millions.</summary>
     public static bool IsBook(IReadOnlyList<StockEntry> side)
     {
         for (var i = 0; i < side.Count; i++)
         {
             var e = side[i];
+            if (e.ListedCount > MaxStock) return false;
+            if (i > 1 && !e.IsRest && (side[i - 1].Ratio - side[i - 2].Ratio) * (e.Ratio - side[i - 1].Ratio) < 0) return false;
             if (e.ListedCount <= 0 || !(e.Get > 0 && e.Give > 0) && !(e.IsRest && i > 0 && i == side.Count - 1)) return false;
         }
         return side.Count > 0;

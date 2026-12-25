@@ -57,9 +57,18 @@ public sealed class GameUi
         return false;
     }
 
+    // Under 8 characters the text is in the element itself.
     private bool HasName(nint el, string name)
-        => _reader.TryReadStruct<int>(el + Poe2.UiElement.Name + 0x10, out var length) && length == name.Length
-           && Ptr(el + Poe2.UiElement.Name) is var text && text != 0 && _reader.ReadStringUtf16(text, length) == name;
+        => el != 0 && _reader.TryReadStruct<int>(el + Poe2.UiElement.Name + 0x10, out var length) && length == name.Length
+           && (length < 8 ? el + Poe2.UiElement.Name : Ptr(el + Poe2.UiElement.Name)) is var text && text != 0 && _reader.ReadStringUtf16(text, length) == name;
+
+    /// <summary>The child with this name, visible or not, or 0.</summary>
+    public nint ChildNamed(nint parent, string name)
+    {
+        if (!Children(parent, out var first, out var n)) return 0;
+        for (long i = 0; i < n; i++) if (Ptr(first + (nint)(i * 8)) is var el && HasName(el, name)) return el;
+        return 0;
+    }
 
     /// <summary>The first non-zero answer of <paramref name="probe"/>, asked about the root and, with a controller, about each visible
     /// element below it (nearest first). <paramref name="key"/> names the window, so that each one has its own search interval.</summary>
