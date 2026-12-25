@@ -6,6 +6,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="POE2Overlay.Research" />
+    <InternalsVisibleTo Include="POE2Overlay.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Game\CustomLandmarks.json" />
     <EmbeddedResource Include="Game\entity_names.json" />
     <EmbeddedResource Include="Game\world_areas.json" />

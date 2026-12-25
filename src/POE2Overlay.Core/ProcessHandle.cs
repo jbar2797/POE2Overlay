@@ -28,6 +28,22 @@ public sealed class ProcessHandle : IDisposable
         Handle = handle;
     }
 
+    /// <summary>Whether the game closed. It asks Windows about this very process, so another one that got its number doesn't confuse it.</summary>
+    public bool HasExited => Handle == 0 || NativeMethods.GetExitCodeProcess(Handle, out var code) && code != NativeMethods.STILL_ACTIVE;
+
+    /// <summary>Which version of the game this is: when its program was built and how large it is, from the program itself. Every patch changes it.
+    /// "" when it can't be read.</summary>
+    public string Build
+    {
+        get
+        {
+            var reader = new MemoryReader(this);
+            return reader.TryReadStruct<int>(MainModuleBase + 0x3C, out var header) && header is > 0 and < 0x1000
+                   && reader.TryReadStruct<uint>(MainModuleBase + header, out var signature) && signature == 0x4550      // "PE"
+                   && reader.TryReadStruct<uint>(MainModuleBase + header + 8, out var built) ? $"{built:X8}-{MainModuleSize:X}" : "";
+        }
+    }
+
     /// <summary>
     /// Find a running PoE client by process name, open it for read access, and resolve the EXE module base.
     /// Returns null if no matching process is running.

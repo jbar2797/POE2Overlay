@@ -6,7 +6,7 @@ namespace POE2Overlay.Core.Game;
 /// the walkable terrain grid, and the large-map UI state — all via offsets validated live and
 /// recorded in <see cref="Poe2"/> / resources/community-offsets.md.
 ///
-/// <para>Construct once with the AOB-resolved GameState pointer slot (see Bootstrap). Call
+/// <para>Construct once with the AOB-resolved GameState pointer slot (see GameFinder). Call
 /// <see cref="TryResolve"/> at the start of each tick; everything else takes the resolved
 /// AreaInstance / InGameState.</para>
 /// </summary>
@@ -15,6 +15,7 @@ public sealed partial class Poe2Live
     private readonly MemoryReader _reader;
     private readonly nint _gameStateSlot;
     private readonly GameUi _ui;
+    private readonly GameLayout _layout;
 
     // Per-entity frozen data, keyed by entity object address (stable within an area).
     private readonly Dictionary<nint, nint> _renderAddr = new();   // entity → Render component
@@ -57,8 +58,10 @@ public sealed partial class Poe2Live
     private readonly byte[] _camBytes = new byte[64];
     private readonly float[] _camMatrix = new float[16];
 
-    public Poe2Live(MemoryReader reader, nint gameStateSlot)
+    /// <param name="layout">Shared by the readers of one game (see <see cref="GameLayout"/>); null = one of its own.</param>
+    public Poe2Live(MemoryReader reader, nint gameStateSlot, GameLayout? layout = null)
     {
+        _layout = layout ?? new GameLayout();
         _reader = reader;
         _gameStateSlot = gameStateSlot;
         _ui = new GameUi(reader);
@@ -150,7 +153,7 @@ public sealed partial class Poe2Live
     private bool TryState(nint state, out nint areaInstance, out nint localPlayer)
     {
         localPlayer = 0;
-        areaInstance = state == 0 ? 0 : Ptr(state + Poe2.InGameState.AreaInstanceData);
+        areaInstance = state == 0 ? 0 : Ptr(state + _layout[Field.Area]);
         if (areaInstance != 0) localPlayer = ResolveLocalPlayer(areaInstance);
         if (localPlayer != 0) return true;
         areaInstance = 0;
@@ -159,7 +162,7 @@ public sealed partial class Poe2Live
 
     private nint ResolveLocalPlayer(nint area)
     {
-        if (!_reader.TryReadStruct<StdVector>(area + Poe2.AreaInstance.LocalPlayers, out var players) ||
+        if (!_reader.TryReadStruct<StdVector>(area + _layout[Field.Players], out var players) ||
             players.First == 0 || players.End < players.Last)
             return 0;
         var bytes = (long)players.Last - (long)players.First;
@@ -179,6 +182,7 @@ public sealed partial class Poe2Live
     /// </summary>
     public uint AreaHash(nint areaInstance)
     {
+        if (_layout.AreaIdFromAddress) return unchecked((uint)(areaInstance >> 4) | 1);
         return _reader.TryReadStruct<ulong>(areaInstance + Poe2.AreaInstance.InstanceSequence, out var sequence)
             ? unchecked((uint)sequence + 1)
             : 0;
@@ -198,7 +202,7 @@ public sealed partial class Poe2Live
     {
         if (areaInstance == _areaCodeFor) return _areaCode;
         _areaCodeFor = areaInstance;
-        var info = Ptr(areaInstance + Poe2.AreaInstance.AreaInfoPtr);
+        var info = Ptr(areaInstance + _layout[Field.AreaInfo]);
         var s = Ptr(info + Poe2.AreaInfo.Code);
         _areaCode = s == 0 ? "" : _reader.ReadStringUtf16(s, 64);
         return _areaCode;
@@ -211,7 +215,7 @@ public sealed partial class Poe2Live
     {
         if (areaInstance == _areaNameFor) return _areaName;
         _areaNameFor = areaInstance;
-        var info = Ptr(areaInstance + Poe2.AreaInstance.AreaInfoPtr);
+        var info = Ptr(areaInstance + _layout[Field.AreaInfo]);
         var s = Ptr(info + Poe2.AreaInfo.Name);
         _areaName = s == 0 ? "" : _reader.ReadStringUtf16(s, 64);
         return _areaName;
@@ -225,6 +229,7 @@ public sealed partial class Poe2Live
         if (areaInstance == _leagueFor) return _league;
         var serverData = Ptr(areaInstance + Poe2.AreaInstance.ServerDataPtr);
         _league = serverData == 0 ? "" : ReadStdWString(serverData + Poe2.ServerData.League);
+        if (!Printable(_league)) _league = "";       // moved by a patch: no name is better than asking for the prices of nonsense
         if (_league.Length != 0) _leagueFor = areaInstance;
         return _league;
     }
@@ -484,7 +489,7 @@ public sealed partial class Poe2Live
             var (poi, iconComplete) = ReadIcon(entity);
             var iconId = poi ? ReadMinimapIconId(entity) : "";
             var done = ReadMechanic(entity, meta, g, ref opened, ref iconComplete, ref iconId);
-            var reaction = ReadReaction(entity);
+            var reaction = ReactionWrong && cat == EntityCategory.Monster ? (byte)0 : ReadReaction(entity);      // can't tell friend from foe: show it
             var targetable = true; var aimed = false;
             if (cat == EntityCategory.Monster)
             {
@@ -607,9 +612,14 @@ public sealed partial class Poe2Live
                 if (id.Length == 0 || id.Any(c => c < 0x20 || c > 0x7E)) id = "";   // ids are plain ASCII
             }
         }
+        if (id.Length > 0) Seen.Icons.Add(true);
         if (id.Length > 0 || icon == 0) { _iconId[entity] = id; _iconIdMiss.Remove(entity); return id; }
         var miss = _iconIdMiss.GetValueOrDefault(entity) + 1;
-        if (miss >= IconIdMissRetries) { _iconId[entity] = ""; _iconIdMiss.Remove(entity); }
+        if (miss >= IconIdMissRetries)
+        {
+            _iconId[entity] = ""; _iconIdMiss.Remove(entity);
+            if (_reader.TryReadStruct<nint>(icon + Poe2.MinimapIcon.IconRow, out var row) && row != 0) Seen.Icons.Add(false);     // no row at all is normal
+        }
         else _iconIdMiss[entity] = miss;
         return "";
     }
@@ -846,6 +856,7 @@ public sealed partial class Poe2Live
             return Rarity.Normal; // transient read failure — don't poison the cache
         var rarity = r is >= 0 and <= 3 ? (Rarity)r : Rarity.Normal;
         _rarity[entity] = rarity;
+        Seen.Rarity.Add(r is >= 0 and <= 3);
         return rarity;
     }
 
@@ -921,6 +932,9 @@ public sealed partial class Poe2Live
 
         var result0 = ReadIdentityFromItem(item);
         _itemIdent[entity] = result0;
+        var good = result0.Item2 is not null && result0.Item4 is not null;
+        var path = good ? "" : ReadStdWString(Ptr(item + Poe2.Entity.EntityDetailsPtr) + Poe2.EntityDetails.Name);
+        if (!path.EndsWith("/GoldCoin", StringComparison.Ordinal)) Seen.Items.Add(good, $"{path} (picture {result0.Item2 ?? "none"}, name {result0.Item4 ?? "none"})");     // gold has no name
         return result0;
     }
 
@@ -1315,6 +1329,7 @@ public sealed partial class Poe2Live
     private readonly HashSet<nint> _everVisible = new(); // elements observed with visible-bit set
     private nint _mapCacheKey = -1;
     private nint _mapCacheRoot;
+    private int _mapMisses;      // searches in a row that found no map: the fields may have moved
 
     /// <summary>
     /// The map elements are discovered once per area. The map is open when an element that has been
@@ -1357,6 +1372,8 @@ public sealed partial class Poe2Live
                 if (vis || !haveTogglerUi) { togglerUi = ui; haveTogglerUi = true; }
             }
         }
+        MapFound = any;
+        if (any) _mapMisses = 0;
         if (!any)
         {
             _mapEls.Clear();
@@ -1375,6 +1392,9 @@ public sealed partial class Poe2Live
     {
         MapRootOffset = Poe2.InGameState.UiRoot;
         ScanMapTree(Ptr(inGameState + MapRootOffset), 30000);
+        if (_mapEls.Count != 0) return;
+
+        if (_mapMisses++ >= 2 && FindMapFields(Ptr(inGameState + MapRootOffset))) ScanMapTree(Ptr(inGameState + MapRootOffset), 30000);
         if (_mapEls.Count != 0) return;
 
         // Nearby in-game UI interfaces. A self pointer plus two map elements in
@@ -1399,7 +1419,8 @@ public sealed partial class Poe2Live
         if (uiRoot == 0) return;
         var queue = new Queue<nint>(); queue.Enqueue(uiRoot);
         var visited = new HashSet<nint>();
-        var body = new byte[Poe2.MapUiElement.Zoom + 8];
+        int shift = _layout[Field.MapElement], zoomAt = shift + MapZoomAfter;
+        var body = new byte[zoomAt + 8];
         while (queue.Count > 0 && visited.Count < limit)
         {
             var el = queue.Dequeue();
@@ -1414,9 +1435,9 @@ public sealed partial class Poe2Live
             }
 
             if (_reader.TryReadBytes(el, body) < body.Length) continue;
-            if (BitConverter.ToSingle(body, Poe2.MapUiElement.DefaultShift) != 0f) continue;
-            if (BitConverter.ToSingle(body, Poe2.MapUiElement.DefaultShift + 4) != -20f) continue;
-            var zoom = BitConverter.ToSingle(body, Poe2.MapUiElement.Zoom);
+            if (BitConverter.ToSingle(body, shift) != 0f) continue;
+            if (BitConverter.ToSingle(body, shift + 4) != -20f) continue;
+            var zoom = BitConverter.ToSingle(body, zoomAt);
             if (!float.IsFinite(zoom) || zoom is <= 0.05f or >= 8f) continue;
             _mapEls.Add(el);
         }
@@ -1425,10 +1446,11 @@ public sealed partial class Poe2Live
     private bool TryReadMapElement(nint el, out bool visible, out float shiftX, out float shiftY, out float zoom)
     {
         visible = false; shiftX = shiftY = zoom = 0;
-        if (!_reader.TryReadStruct<float>(el + Poe2.MapUiElement.DefaultShift + 4, out var dsy) || dsy != -20f) return false;
-        _reader.TryReadStruct<float>(el + Poe2.MapUiElement.Shift, out shiftX);
-        _reader.TryReadStruct<float>(el + Poe2.MapUiElement.Shift + 4, out shiftY);
-        if (!_reader.TryReadStruct<float>(el + Poe2.MapUiElement.Zoom, out zoom)
+        var at = el + _layout[Field.MapElement];
+        if (!_reader.TryReadStruct<float>(at + 4, out var dsy) || dsy != -20f) return false;
+        _reader.TryReadStruct<float>(at - MapShiftBefore, out shiftX);
+        _reader.TryReadStruct<float>(at - MapShiftBefore + 4, out shiftY);
+        if (!_reader.TryReadStruct<float>(at + MapZoomAfter, out zoom)
             || !float.IsFinite(zoom) || zoom is <= 0.05f or >= 8f) return false;
         visible = IsVisible(el);
         return true;
@@ -1734,7 +1756,7 @@ public sealed partial class Poe2Live
     {
         world = default; hpCur = 0; hpMax = 0;
         if (!_renderAddr.TryGetValue(entity, out var render) || render == 0) return false;
-        if (!_reader.TryReadStruct<Vector3>(render + Poe2.Render.CurrentWorldPosition, out world)) return false;
+        if (!_reader.TryReadStruct<Vector3>(render + _layout[Field.Position], out world)) return false;
         if (_lifeAddr.TryGetValue(entity, out var life) && life != 0
             && _reader.TryReadStruct<VitalStruct>(life + _healthOff, out var v)) { hpCur = v.Current; hpMax = v.Max; }
         return true;
@@ -1759,7 +1781,7 @@ public sealed partial class Poe2Live
     public bool TryLiveBarAt(nint render, nint life, out Vector3 world, out int hpCur, out int hpMax)
     {
         world = default; hpCur = 0; hpMax = 0;
-        if (render == 0 || !_reader.TryReadStruct<Vector3>(render + Poe2.Render.CurrentWorldPosition, out world)) return false;
+        if (render == 0 || !_reader.TryReadStruct<Vector3>(render + _layout[Field.Position], out world)) return false;
         if (life != 0 && _reader.TryReadStruct<VitalStruct>(life + _healthOff, out var v)) { hpCur = v.Current; hpMax = v.Max; }
         return true;
     }
@@ -1772,7 +1794,7 @@ public sealed partial class Poe2Live
             _renderAddr[entity] = render; // cache even if 0, to avoid re-walking
         }
         if (render == 0) return null;
-        if (!_reader.TryReadStruct<Vector3>(render + Poe2.Render.CurrentWorldPosition, out var w)) return null;
+        if (!_reader.TryReadStruct<Vector3>(render + _layout[Field.Position], out var w)) return null;
         return w;
     }
 
@@ -1794,10 +1816,10 @@ public sealed partial class Poe2Live
     /// <summary>WorldToScreen matrix (16 floats, row-major). Null if unavailable.</summary>
     public float[]? CameraMatrix(nint inGameState)
     {
-        var cam = Ptr(inGameState + Poe2.InGameState.Camera);
+        var cam = Ptr(inGameState + _layout[Field.Camera]);
         if (cam == 0) return null;
         // Reuse the buffers — this runs every render frame; the result is consumed synchronously.
-        if (_reader.TryReadBytes(cam + Poe2.Camera.WorldToScreenMatrix, _camBytes) != 64) return null;
+        if (_reader.TryReadBytes(cam + _layout[Field.CameraMatrix], _camBytes) != 64) return null;
         System.Buffer.BlockCopy(_camBytes, 0, _camMatrix, 0, 64);
         return _camMatrix;
     }

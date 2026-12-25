@@ -142,7 +142,7 @@ public sealed partial class RadarApp
                 area = new { state.AreaCode, name = _areaName, state.AreaLevel, state.AreaHash, since = _areaSince },
                 frame = job.Frame, world = job.World, state = Part(() => ApiServer.StatePayload(state)),
                 things = job.Things, landmarksOnMap = job.Map.Where(m => m.Kind == "landmark"),
-                performance = PerformanceJson(), settings = Part(() => _api.ReadSettings()), rules = Part(() => _displayRules.All),
+                patch = Part(PatchJson), performance = PerformanceJson(), settings = Part(() => _api.ReadSettings()), rules = Part(() => _displayRules.All),
             }, ReportJson);
             job.Done.SetResult(BugReport.Write(state.AreaCode, Summary(job, state), json, job.Picture));
         }
@@ -168,6 +168,7 @@ public sealed partial class RadarApp
         b.AppendLine($"Note: {(job.Note.Length > 0 ? job.Note : "(none)")}");
         b.AppendLine(state.InGame ? $"Area: {_areaName} ({state.AreaCode}), level {state.AreaLevel}, entered {(DateTime.Now - _areaSince).TotalMinutes:0.0} min ago" : "Area: none (menu, loading or character screen)");
         b.AppendLine($"Player: {state.Player.X:0}, {state.Player.Y:0}. Large map {(state.MapVisible ? "open" : "closed")}. {(_controllerMode ? "Controller" : "Mouse and keyboard")}. Window {_window.Width}x{_window.Height}.");
+        b.AppendLine(PatchSummary());
         if (job.World is string said) b.AppendLine(said);
 
         b.AppendLine().AppendLine("Speed since the area was entered, in ms (average, worst; last half minute: average, worst)");

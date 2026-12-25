@@ -53,7 +53,7 @@ public static class AobPatterns
     /// resolves to the GameStates global pointer slot. Deref the slot → GameState root.
     /// The trailing <c>0F 85</c> (jnz opcode) is included for uniqueness, but its rel32 is NOT:
     /// pinning that displacement broke the scan outright in the 2026-09-05 league patch. The opcode
-    /// alone still narrows .text to a handful of slots, and <c>Bootstrap</c>/<c>--recover</c> pick the
+    /// alone still narrows .text to a handful of slots, and <c>GameFinder</c>/<c>--recover</c> pick the
     /// right one by validating the chain.
     /// </summary>
     public static readonly Pattern[] GameStateRefs =

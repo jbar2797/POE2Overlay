@@ -253,6 +253,7 @@ export const ROWS = [
   { path: 'atlasShowPlayerHideouts', name: 'Mark player hideouts', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
   { path: 'atlasHideoutOthers', name: 'Any other reward', help: 'Divine, Chaos, Mageblood, currency and unique rewards of a hideout', page: 'atlas', tab: 'hideouts', section: 'Hideouts' },
   { path: 'gpuDrawing', name: 'Draw with the graphics card', help: 'Smoother. Turn it off only if nothing shows over the game, then open the radar again.', page: 'diagnostics' },
+  { path: 'hideWrongReadings', name: 'Hide what a game update broke', help: 'Off, the overlay shows everything it reads, even when it looks wrong.', page: 'diagnostics' },
   { path: 'autoUpdate', name: 'Update when the radar opens', help: 'Off, it only tells you when there is a new version.', page: 'diagnostics' },
   { path: 'marketScout.enabled', name: 'Market scout', help: 'Off, it stops asking the trade site. Your searches stay.', page: 'market', tab: 'searches' },
   { path: 'regexMenu.enabled', name: 'Regex menu in the game', help: 'F6 lists your starred searches. Picking one copies it.', page: 'regex' },

@@ -43,7 +43,7 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
 ## Architecture
 
 **Entry point:** `src/POE2Overlay.App/Program.cs` — attach (`ProcessHandle.AttachToPoE`) →
-`Bootstrap.ResolveGameStateSlot` (AOB scan for the GameState pointer, validated by a working chain)
+`GameFinder.Look` (AOB scan for the GameState pointer, or the program's data without it; validated by a working chain)
 → `RadarApp.Run`.
 
 **Core read layer:**
@@ -177,6 +177,12 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   (`RadarSettings.ToggleHotkeys`, polled in `RadarApp.HandleToggleHotkeys`). **Register every new bool
   setting there** (or add it to `NotFeatures` if it's a one-shot/debug flag); unregistered ones are logged at startup.
   One-shot actions (e.g. `expeditionPlanner.replan`) register with `IsAction: true` — bindable like a toggle, fire `Set(true)`.
+- **After a game patch** (`Core/Game`): offsets that can be found again live in `GameLayout` (`Field`; one per game process, shared by all readers: never read those constants of `Poe2` directly).
+  `GameFinder` = the way to the character, `Poe2Live.Health.cs` = one check per `Reading` and the searches, `PatchWatch` = when a reading counts as wrong (pure logic: right once = right for the session, because offsets
+  can't change while the game runs). `RadarApp.Patch.cs` turns off what is wrong (`Off(Reading.X)`, setting `hideWrongReadings`) and tells the player; the words are in `Diagnostics/PatchNotes.cs`. A search may only
+  accept a certain answer: none or two = leave it. **A new kind of reading gets a `Reading`, a check that a wrong value can't pass by chance, and its words.** Nothing found is remembered between starts.
+  Try it without a patch: `POE2OVERLAY_PRETEND_PATCH=Terrain,Camera,AreaLevel` (names of `Field` = looked for 0x18 off, of `Reading` = can't be read). Tests: `PatchTests`, with a made-up game in memory.
+  The game closing ends `RadarApp` (`GameClosed`) and `Program.cs` starts the program again (`--minimized` when its window was hidden).
 - **A problem the player reports: look in `publish/reports/` first** (next to the exe; the last folder is the newest, 20 are kept). F4 in the game (`reportHotkey`) or the panel's Diagnostics page saves one:
   `summary.txt` (read this one first: area, speed of every part, and for each thing near the player what the map did with it, by which rule, and what the game says), `report.json` (everything, asleep entities,
   raw states, components, open windows, settings and rules), `log.txt` and `screen.png`. `RadarApp.Report.cs` fills it from each loop, `OverlayRenderer.Explain` tells why a marker is there or not: **a new reason to
@@ -187,11 +193,12 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
 - `Diagnostics/Timings.cs` — time per part, average and worst, for the area and the last half minute. `StepGuard.Run` feeds it: new work in the world loop is timed by being a step.
 
 **Research** (`src/POE2Overlay.Research/Program.cs`) — **post-patch recovery starts here**:
+`--patch-check` first, in a map (every check of the overlay itself and what moved; when all is right add the printed version to `Poe2.CheckedBuilds`; `--simulate` proves that the searches still work), then
 `--recover [--deep]` (relaxed AOB + structural GameState validation, then brute-forces
 InGameState→AreaInstance→LocalPlayer and prints the block shift), `--verify-fields` (re-locates the
 fields that DON'T move with that block — AreaInfo, area level/hash, entity maps, terrain, UiRoot,
 Camera — each by shape, marking which committed offsets still match), and `--map-watch` (toggle-diff
-to re-pin the UiElement visibility bit). Run those three in order after a patch before anything else.
+to re-pin the UiElement visibility bit). Run those three in order when `--patch-check` leaves something wrong.
 ⚠ These hunts must NOT require 8-byte-aligned pointers: PoE2 stores raw pointers into string blobs
 and mid-buffer (WorldAreas row strings, terrain StdVector end pointers), so an alignment filter
 silently hides the very fields you are looking for.
@@ -226,7 +233,7 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
 - Chain: AOB "Game States" → GameState → InGameState (active state) → `AreaInstance @ +0x2A0` →
   `LocalPlayer @ +0x5D0`. **The AOB pattern must NOT pin the trailing jnz displacement** — the
   2026-09-05 league patch shifted it and killed the scan outright. Match `48 39 2D ?? ?? ?? ?? 0F 85`
-  only; that leaves ~3 candidate slots which `Bootstrap` disambiguates by validating the chain.
+  only; that leaves ~3 candidate slots which `GameFinder` disambiguates by validating the chain.
 - AreaInstance: AreaInfo `+0x98` (→ WorldAreas row: Code `+0x00`, Name `+0x08`, both raw UTF-16
   pointers), AreaLevel `+0xD0` (✓ live 2026-12-24), AreaHash `+0x114`, AwakeEntities std::map `+0x6F0` / Sleeping `+0x700`,
   TerrainStruct `+0x8D0` (inline, not a pointer; walkable `+0xD0`, BytesPerRow `+0x130`).

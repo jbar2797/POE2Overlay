@@ -8,8 +8,8 @@ public sealed partial class Poe2Live
     private long _retryTerrainAt;
     private long _retryAwakeAt;
     private long _retryMapRootsAt;
-    public int TerrainOffset { get; private set; } = Poe2.AreaInstance.TerrainMetadata;
-    public int AwakeOffset { get; private set; } = Poe2.AreaInstance.AwakeEntities;
+    public int TerrainOffset => _layout[Field.Terrain];
+    public int AwakeOffset => _layout[Field.Entities];
     public int MapRootOffset { get; private set; } = Poe2.InGameState.UiRoot;
 
     private int ResolveTerrainOffset(nint area)
@@ -17,7 +17,6 @@ public sealed partial class Poe2Live
         if (_terrainLayoutArea != area)
         {
             _terrainLayoutArea = area;
-            TerrainOffset = Poe2.AreaInstance.TerrainMetadata;
             _retryTerrainAt = 0;
         }
         var now = Environment.TickCount64;
@@ -34,7 +33,7 @@ public sealed partial class Poe2Live
         }
         if (found != 0)
         {
-            TerrainOffset = found;
+            _layout.Set(Field.Terrain, found);
             _tilePathsKey = _landmarksKey = -1;
         }
         return TerrainOffset;
@@ -63,7 +62,6 @@ public sealed partial class Poe2Live
         {
             _awakeLayoutArea = area;
             _awakeLayoutPlayer = player;
-            AwakeOffset = Poe2.AreaInstance.AwakeEntities;
             _retryAwakeAt = 0;
         }
         var now = Environment.TickCount64;
@@ -81,22 +79,29 @@ public sealed partial class Poe2Live
             if (found != 0) return AwakeOffset;
             found = offset;
         }
-        if (found != 0) AwakeOffset = found;
+        if (found != 0) _layout.Set(Field.Entities, found);
         return AwakeOffset;
     }
 
-    private bool MapContainsPlayer(nint map, uint playerId, nint player)
+    private bool MapContainsPlayer(nint map, uint playerId, nint player) => MapHas(_reader, map, playerId, player);
+
+    /// <summary>Whether this is a list of entities with the player in it.</summary>
+    internal static bool MapHas(MemoryReader reader, nint map, nint player)
+        => reader.TryReadStruct<uint>(player + Poe2.Entity.Id, out var id) && id != 0 && id < Poe2.EntityList.VisualIdThreshold && MapHas(reader, map, id, player);
+
+    private static bool MapHas(MemoryReader reader, nint map, uint playerId, nint player)
     {
+        nint Ptr(nint at) => reader.TryReadStruct<nint>(at, out var p) && p >= 0x10000 && p <= 0x7FFFFFFFFFFF ? p : 0;
         var head = Ptr(map);
-        if (head == 0 || !_reader.TryReadStruct<int>(map + 8, out var size) || size is < 1 or > 100000 ||
-            !_reader.TryReadStruct<byte>(head + Poe2.StdMapNode.IsNil, out var sentinel) || sentinel != 1)
+        if (head == 0 || !reader.TryReadStruct<int>(map + 8, out var size) || size is < 1 or > 100000 ||
+            !reader.TryReadStruct<byte>(head + Poe2.StdMapNode.IsNil, out var sentinel) || sentinel != 1)
             return false;
 
         var node = Ptr(head + Poe2.StdMapNode.Parent);
         Span<byte> row = stackalloc byte[0x30];
         for (var depth = 0; depth < 64 && node != 0 && node != head; depth++)
         {
-            if (_reader.TryReadBytes(node, row) != row.Length || row[Poe2.StdMapNode.IsNil] != 0) return false;
+            if (reader.TryReadBytes(node, row) != row.Length || row[Poe2.StdMapNode.IsNil] != 0) return false;
             var id = BitConverter.ToUInt32(row[Poe2.StdMapNode.KeyId..]);
             if (id == playerId)
                 return (nint)BitConverter.ToInt64(row[Poe2.StdMapNode.ValueEntityPtr..]) == player;

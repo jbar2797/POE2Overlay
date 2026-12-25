@@ -356,6 +356,14 @@ public sealed partial class RadarApp
         if (changed) _settings.Save();
     }
 
+    /// <summary>The maps of the Atlas are each on their own spot of the grid, in one of a few biomes, all at the same zoom.</summary>
+    private void CheckAtlas(List<Poe2Atlas.AtlasNodeLive> nodes)
+    {
+        if (nodes.Count < 30 || _watch[Reading.Atlas] == ReadingState.Good) return;
+        var places = nodes.Select(n => (n.GridX, n.GridY)).Distinct().Count(); var zoom = nodes.Count(n => n.Scale is > 0.05f and < 8f); var near = nodes.Count(n => Math.Abs(n.GridX) < 4096 && Math.Abs(n.GridY) < 4096 && n.Biome < 64);
+        _watch.Observe(Reading.Atlas, places > nodes.Count * 0.9 && zoom > nodes.Count * 0.9 && near > nodes.Count * 0.9, Environment.TickCount64, $"{nodes.Count} maps, {places} places, {zoom} with a zoom, {near} in reach");
+    }
+
     /// <summary>Read the live atlas nodes and rebuild the highlight marks + F10 route, publishing them as a
     /// single immutable <see cref="AtlasRender"/> the render thread reads lock-free. Runs on the world thread.
     /// Cheap when the atlas is closed (ReadNodes returns empty via its visibility gate). Rides over transient
@@ -371,6 +379,7 @@ public sealed partial class RadarApp
             // miss and a racy visible-bit read, while still clearing promptly on a real close.
             var worldOpen = _atlas.IsWorldOpen(inGameState);
             var atlasOpen = worldOpen && _atlas.IsAtlasOpen(inGameState);
+            if (atlasOpen) _watch.Observe(Reading.Atlas, false, Environment.TickCount64, "open, and no maps in it");
             var grace = !worldOpen && (DateTime.UtcNow - _atlasGoodAt).TotalSeconds < 0.4;
             if (_atlasRender.Open && (atlasOpen || grace)) return;
             _builtAtlasOnce = false; _lastAtlasSig = 0;      // force a rebuild on reopen
@@ -378,6 +387,7 @@ public sealed partial class RadarApp
             return;                                          // (manual START/END grids persist)
         }
         _atlasGoodAt = DateTime.UtcNow;
+        CheckAtlas(nodes);
         // Live zoom = the nodes' shared canvas scale (+0x130). Use the median (robust to a stray 0/odd node).
         // Drives both the ring projection and the route projection (relPos × winH/1600 × zoom).
         var scales = nodes.Where(n => n.Scale > 0.01f).Select(n => n.Scale).OrderBy(s => s).ToList();

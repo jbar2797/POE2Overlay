@@ -29,9 +29,9 @@ public sealed class ToolsHub : IDisposable
     public TradeSite Trade { get; }
     public ScoutDesk Scout { get; }
 
-    public ToolsHub(RadarSettings settings, MemoryReader reader, nint gameStateSlot, Func<string> league, Action<string> toast, string? directory = null, Func<nint>? game = null, TradeSite? trade = null)
+    public ToolsHub(RadarSettings settings, MemoryReader reader, nint gameStateSlot, GameLayout? layout, Func<string> league, Action<string> toast, string? directory = null, Func<nint>? game = null, TradeSite? trade = null)
     {
-        _settings = settings; _league = league; _toast = toast; _live = new Poe2Live(reader, gameStateSlot);
+        _settings = settings; _league = league; _toast = toast; _live = new Poe2Live(reader, gameStateSlot, layout);
         var dir = directory ?? RadarSettings.ConfigDirectory;
         _configPath = Path.Combine(dir, "tools.json");
         Trade = trade ?? new TradeSite(dir);

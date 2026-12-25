@@ -16,7 +16,11 @@ namespace POE2Overlay.Core;
 /// </summary>
 public sealed class MemoryReader
 {
-    private readonly ProcessHandle _process;
+    /// <summary>Memory that isn't a process: a made-up game for the tests.</summary>
+    public interface ISource { bool Read(nint address, Span<byte> to); }
+
+    private readonly ProcessHandle? _process;
+    private readonly ISource? _source;
     private long _readCount;
     private long _readBytes;
     private long _failedReads;
@@ -26,7 +30,9 @@ public sealed class MemoryReader
         _process = process;
     }
 
-    public ProcessHandle Process => _process;
+    public MemoryReader(ISource source) => _source = source;
+
+    public ProcessHandle Process => _process ?? throw new InvalidOperationException("This reader has no process.");
     public long ReadCount => Interlocked.Read(ref _readCount);
     public long BytesRead => Interlocked.Read(ref _readBytes);
     public long FailedReads => Interlocked.Read(ref _failedReads);
@@ -168,7 +174,14 @@ public sealed class MemoryReader
     private unsafe bool TryRead(nint address, void* buffer, nuint size, out nuint bytesRead)
     {
         bytesRead = 0;
-        if (_process.Handle == 0)
+        if (_source != null)
+        {
+            Interlocked.Increment(ref _readCount);
+            if (address == 0 || size == 0 || !_source.Read(address, new Span<byte>(buffer, (int)size))) { Interlocked.Increment(ref _failedReads); return false; }
+            bytesRead = size;
+            return true;
+        }
+        if (_process is null || _process.Handle == 0)
         {
             Interlocked.Increment(ref _failedReads);
             return false;
