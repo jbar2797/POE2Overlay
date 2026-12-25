@@ -23,7 +23,8 @@ internal static class Skin
     public static Color4 Fade(this Color4 c, float a) => new(c.R, c.G, c.B, c.A * a);
 }
 
-internal enum Face { Body, Strong, Small, SmallStrong, Title }
+/// <summary>Tiny and TinyStrong are for the map, next to an icon: a tag must not be larger than what it is about.</summary>
+internal enum Face { Body, Strong, Small, SmallStrong, Tiny, TinyStrong, Title }
 
 /// <summary>
 /// Text, plates and chips in the panel's look. Sizes are written for a 1080p window and grow with it (<see cref="U"/>);
@@ -72,6 +73,8 @@ internal sealed class OverlayPen : IDisposable
         Add(Face.Strong, "Fira Sans", FontWeight.SemiBold, 15f);
         Add(Face.Small, "Fira Sans", FontWeight.Normal, 13f);
         Add(Face.SmallStrong, "Fira Sans", FontWeight.SemiBold, 13f);
+        Add(Face.Tiny, "Fira Sans", FontWeight.Normal, 11f);
+        Add(Face.TinyStrong, "Fira Sans", FontWeight.SemiBold, 11f);
         Add(Face.Title, "Jost", FontWeight.SemiBold, 19f);
 
         void Add(Face face, string family, FontWeight weight, float size)
@@ -163,7 +166,8 @@ internal sealed class OverlayPen : IDisposable
         => new() { Rect = new System.Drawing.RectangleF(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top), RadiusX = radius, RadiusY = radius };
 
     /// <summary>Background of a panel.</summary>
-    public void Plate(RawRectF r) { Fill(r, Skin.Plate.Fade(0.93f), U(6)); Frame(r, Skin.Rivet, U(6)); }
+    public void Plate(RawRectF r) => Plate(r, U(6));
+    public void Plate(RawRectF r, float radius) { Fill(r, Skin.Plate.Fade(0.93f), radius); Frame(r, Skin.Rivet, radius); }
 
     public void Rule(float x0, float x1, float y) => Fill(new RawRectF(x0, y, x1, y + 1f), Skin.Rivet);
 

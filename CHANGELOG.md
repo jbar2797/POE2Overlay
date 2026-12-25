@@ -11,6 +11,7 @@ What changed in each version, newest first. Downloads are on the [Releases](http
 ### Changed
 
 - **The overlay is much smoother.** It is now drawn directly by the graphics card. In a map at 3440x1440 it went from about 45 frames per second to between 113 and 148.
+- **Smaller labels next to the runes of an expedition on the map.** The text and its box now fit the size of the icons and cover less of the map.
 - Less work for your processor when the overlay has nothing to show, and no more short stops when the ground of a map changes.
 - If nothing shows over the game with your graphics card, turn off *Draw with the graphics card* under *Diagnostics*.
 

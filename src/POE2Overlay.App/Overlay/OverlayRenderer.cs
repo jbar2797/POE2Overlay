@@ -926,14 +926,14 @@ public sealed class OverlayRenderer : IDisposable
             Ring(rt, p, ring, col, r.Missed ? 2.6f : r.Decision == ExpeditionDecision.Ignore ? 1.2f : 2f);
 
             var nLines = details ? r.Details.Count : 0;
-            float row = pen.U(20), line = pen.U(17), pad = pen.U(8);
-            var w = pen.Width(r.Tag, Face.Strong);
-            for (var i = 0; i < nLines; i++) w = MathF.Max(w, pen.Width(r.Details[i], Face.Small));
-            float x = MathF.Round(p.X + ring + pen.U(6)), y = MathF.Round(p.Y - row * 0.5f - pen.U(2));
-            pen.Plate(new Vortice.RawRectF(x, y, x + MathF.Round(w) + pad * 2f, y + row + pen.U(4) + (nLines > 0 ? nLines * line + pen.U(4) : 0f)));
-            pen.Text(r.Tag, Face.Strong, x + pad, y + pen.U(2), row, col);
+            float row = pen.U(14), line = pen.U(13), pad = pen.U(5), edge = pen.U(1);
+            var w = pen.Width(r.Tag, Face.TinyStrong);
+            for (var i = 0; i < nLines; i++) w = MathF.Max(w, pen.Width(r.Details[i], Face.Tiny));
+            float x = MathF.Round(p.X + ring + pen.U(4)), y = MathF.Round(p.Y - row * 0.5f - edge);
+            pen.Plate(new Vortice.RawRectF(x, y, x + MathF.Round(w) + pad * 2f, y + row + edge * 2f + (nLines > 0 ? nLines * line + pen.U(2) : 0f)), pen.U(4));
+            pen.Text(r.Tag, Face.TinyStrong, x + pad, y + edge, row, col);
             for (var i = 0; i < nLines; i++)
-                pen.Text(r.Details[i], Face.Small, x + pad, y + pen.U(4) + row + i * line, line,
+                pen.Text(r.Details[i], Face.Tiny, x + pad, y + edge * 2f + row + i * line, line,
                     r.Details[i].Contains("!dup", StringComparison.Ordinal) ? ColExpDup : Skin.Ivory2);
         }
         DrawExpeditionSteps(rt, ctx, ep, P, full);      // last: a remnant's tag must not cover where to place
