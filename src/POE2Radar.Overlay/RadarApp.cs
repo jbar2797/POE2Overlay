@@ -2492,6 +2492,7 @@ public sealed class RadarApp : IDisposable
         _terrain ??= _live.Terrain(areaInstance);
         RefreshTerrainIfChanged(areaInstance, areaCode);
         _entities = _live.Entities(areaInstance, localPlayer);
+        WarnIfMonsterReadsBroke();
         // Drop the local player's own entity — it lives in the AwakeEntities map like any
         // other Player, but the dedicated center blip already represents "you" (gated by
         // ShowPlayerBlip). Without this, a Player-category dot renders at map-center even with
@@ -2638,6 +2639,19 @@ public sealed class RadarApp : IDisposable
         _world = new WorldSnapshot(true, areaHash, areaLevel, areaCode, _charLevel,
             _entities, _landmarks, _terrain, hpSpecs, itemLabels, _selectedPaths, _legend, _selectedSnapshot,
             _remembered);
+    }
+
+    private bool _toldMonsterReads;
+
+    /// <summary>Says it once when a game patch moved what tells a living enemy from the rest, instead of leaving a map that looks fine and isn't.</summary>
+    private void WarnIfMonsterReadsBroke()
+    {
+        var reads = _live.MonsterReads;
+        if (_toldMonsterReads || !(reads.FlagBroken || reads.HealthBroken)) return;
+        _toldMonsterReads = true;
+        Console.Error.WriteLine($"[monsters] readings moved, probably a game patch: health {(reads.HealthBroken ? "WRONG (Poe2.Life)" : "ok")}, "
+            + $"targetable flag {(reads.FlagBroken ? "WRONG (Poe2.Targetable)" : "ok")}. Showing every monster until the offsets are updated.");
+        ShowToast("The game changed: enemy dots may be wrong until the radar is updated.", 12000);
     }
 
     /// <summary>

@@ -22,7 +22,8 @@ public sealed partial class Poe2Live
     private readonly Dictionary<nint, int> _lifeMiss = new();      // entity → world passes without a Life component (paces the retries)
     private readonly Dictionary<nint, nint> _targetAddr = new();   // entity → Targetable component (0 = none)
     private readonly Dictionary<nint, int> _targetMiss = new();    // entity → world passes without one (paces the retries)
-    private bool _targetFlagSeen;                                  // the flag has read 1 on a monster: its offset is still right
+    /// <summary>Whether the monster readings still make sense (a patch may have moved them).</summary>
+    public MonsterReadCheck MonsterReads { get; } = new();
     private readonly Dictionary<nint, nint> _posAddr = new();      // entity → Positioned component (0 = none)
     private readonly Dictionary<nint, nint> _ompAddr = new();      // entity → ObjectMagicProperties (0 = none)
     private readonly Dictionary<nint, nint> _chestAddr = new();    // entity → Chest component (0 = none)
@@ -390,6 +391,7 @@ public sealed partial class Poe2Live
         {
             _renderAddr.Clear(); _lifeAddr.Clear(); _lifeMiss.Clear(); _targetAddr.Clear(); _targetMiss.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear();
             _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _iconId.Clear(); _iconIdMiss.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear(); _ritualShop = null;
+            MonsterReads.NewArea();
             _entCacheKey = areaInstance;
         }
 
@@ -470,9 +472,19 @@ public sealed partial class Poe2Live
             var (poi, iconComplete) = ReadIcon(entity);
             var iconId = poi ? ReadMinimapIconId(entity) : "";
             var done = ReadMechanic(entity, meta, g, ref opened, ref iconComplete, ref iconId);
+            var reaction = ReadReaction(entity);
+            var targetable = true;
+            if (cat == EntityCategory.Monster)
+            {
+                var flag = ReadTargetable(entity, out var hasFlag);
+                if ((reaction & 0x7F) != 1) MonsterReads.Observe(id, flag, hpCur, hpMax);
+                // Not trusted (never read 1 yet, or a patch moved it): show the effects too rather than hide every enemy.
+                if (MonsterReads.FlagTrusted) targetable = flag ?? hasFlag;
+                if (MonsterReads.HealthBroken && flag == true) hpCur = hpMax = 1;
+            }
             dots.Add(new EntityDot(id, entity, g, wv, cat, meta, hpCur, hpMax,
-                poi, ReadReaction(entity), rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName,
-                iconId, done, cat != EntityCategory.Monster || ReadTargetable(entity)));
+                poi, reaction, rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName,
+                iconId, done, targetable));
         }
     }
 
@@ -997,15 +1009,13 @@ public sealed partial class Poe2Live
         return comp;
     }
 
-    /// <summary>Whether the player can aim at a monster. Until the flag has read 1 on some monster this always says yes: if a patch moves
-    /// the offset, the radar shows the effects again instead of hiding every enemy.</summary>
-    private bool ReadTargetable(nint entity)
+    /// <summary>Whether the player can aim at a monster; null when it can't be told. <paramref name="hasFlag"/> false = it has no such
+    /// component, which is an effect (curse zones).</summary>
+    private bool? ReadTargetable(nint entity, out bool hasFlag)
     {
         var comp = RetriedComponent(entity, "Targetable", _targetAddr, _targetMiss);
-        if (comp == 0) return !_targetFlagSeen;
-        if (!_reader.TryReadStruct<byte>(comp + Poe2.Targetable.IsTargetable, out var flag) || flag > 1) return true;
-        if (flag == 1) _targetFlagSeen = true;
-        return flag == 1 || !_targetFlagSeen;
+        hasFlag = comp != 0;
+        return hasFlag && _reader.TryReadStruct<byte>(comp + Poe2.Targetable.IsTargetable, out var flag) && flag <= 1 ? flag == 1 : null;
     }
 
     private (int cur, int max) ReadHp(nint entity)
