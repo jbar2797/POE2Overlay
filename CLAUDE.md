@@ -138,6 +138,8 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   `POE2RADAR_PANEL_DIR` to this folder to edit without rebuilding (Ctrl+R reloads). `/classic` = old `DashboardHtml.cs`.
 - Fixed mechanics (`rememberFinds`): `Core/Game/SeenMemory.cs` says what they are (Breach, the breach you defend, Abyss, Ritual, supply chest) and remembers them out of range (pure logic);
   `Poe2Live.ReadMechanic` reads the "finished" signal of each and `Poe2Live.SleepingFinds` the entity map the game has not switched on yet. Finished = `EntityDot.Done`, drawn in gray.
+- Currency Exchange with a controller (✓ live 2026-12-24, Research `--exchange-watch`): another window, without the two order vectors. `Poe2CurrencyExchange.ReadTables` reads the text of its
+  tables; the ratio is "bought : sold" and the stock is in what each listing gives. Amounts and ratios only, 5 rows a side.
 - How far the game knows (✓ live 2026-12-24, Research `--play-watch`): awake entities to ~210 grid cells, asleep ones to ~290, nothing beyond, and an empty list when a map loads. Enemies
   and mechanics can't be marked earlier than that; no tile gives an Abyss away. `--play-watch --out dir` records screens, order books and entities while playing.
 - Shrines: `SeenMemory.WatchShrines` decides that one was used (icon, aim flag, gone next to the player, its effect on the player) and keeps it off the map for the area. Not confirmed live yet.
