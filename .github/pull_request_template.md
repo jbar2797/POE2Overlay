@@ -6,4 +6,4 @@
 
 - [ ] `dotnet test tests/POE2Overlay.Tests` passes
 - [ ] `CHANGELOG.md` updated, if users will notice
-- [ ] Nothing injected, and no input sent to the game besides the automatic life flask
+- [ ] Nothing injected, and no input sent to the game besides the automatic life flask and mana flask

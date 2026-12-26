@@ -374,11 +374,15 @@ public sealed partial class Poe2Live
         if (_plLife == 0) return null;
         EnsureVitalOffsets(_plLife);
         if (!_reader.TryReadStruct<VitalStruct>(_plLife + _healthOff, out var hp) || hp.Max <= 0) return null;
-        _reader.TryReadStruct<VitalStruct>(_plLife + _manaOff, out var mana);
+        if (!_reader.TryReadStruct<VitalStruct>(_plLife + _manaOff, out var mana) || !LooksLikeRealPool(mana)) mana = default;     // shown as full, and the mana flask waits
         VitalStruct es = default; // suppressed (stays 0 → ES% 100) when the offset isn't confirmed
         if (_esOffKnown) _reader.TryReadStruct<VitalStruct>(_plLife + _esOff, out es);
         return new Vitals(hp.Current, Unreserved(hp), mana.Current, Unreserved(mana), es.Current, Unreserved(es));
     }
+
+    /// <summary>Whether what is read as mana can be mana. Null when it reads 0: some characters have none.</summary>
+    private bool? ManaFits(nint localPlayer)
+        => PlayerVitals(localPlayer) == null || !_reader.TryReadStruct<VitalStruct>(_plLife + _manaOff, out var mana) || mana is { Max: 0, Current: 0 } ? null : LooksLikeRealPool(mana);
 
     private static int Unreserved(VitalStruct v)
     {

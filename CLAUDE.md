@@ -22,9 +22,9 @@ update checks (`Updater.Repo`) and pull requests are this repository's own. Neve
 **Stay external.** Memory access via `OpenProcess` + `ReadProcessMemory`. **Never** inject into the
 PoE2 process — no DLL injection, no function hooking, no packet manipulation.
 
-**Input to the game: the life flask only.** The automatic life flask (`autoFlask.*`) presses one key with `SendInput`; the owner asked for it back on 2026-12-25, after it had
-been removed on the 23rd. It stays off by default, and `Input/KeyPress.cs` is called from `RadarApp.Flask.cs` and nowhere else. Nothing else sends a key, a click or a window
-message to PoE2: any other automation is the owner's decision, never a side effect of a feature. Player texts must keep saying that it exists and that it can get an account banned.
+**Input to the game: the life flask and the mana flask only.** The automatic life flask (`autoFlask.*`) presses one key with `SendInput`; the owner asked for it back on 2026-12-25, after it had
+been removed on the 23rd, and for the mana flask (`autoManaFlask.*`) on the 26th. Both stay off by default, and `Input/KeyPress.cs` is called from `RadarApp.Flask.cs` and nowhere else. Nothing else sends a key, a click or a window
+message to PoE2: any other automation is the owner's decision, never a side effect of a feature. Player texts must keep saying that they exist and that they can get an account banned.
 
 **Offset discovery lives in Research.** The overlay just reads; reverse-engineering/probes live in
 `POE2Overlay.Research`. When a patch breaks reads, run the Research probes, re-validate, commit.
@@ -172,6 +172,9 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   nobody took makes it change to its keyboard screens (✓ live 2026-12-25: after 50 ms, for 0.9 s). Its code replays the action there, but the one live press was not drunk, so the key is pressed again once those screens are
   up (not confirmed live yet). It needs the game's `auto_input_method_switching`. There is no way without that change: a virtual controller is another device, which the game offers to player 2, and
   `auto_logout_on_controller_disconnect` can end the session when it goes.
+- Automatic mana flask (`autoManaFlask.*`, off by default): `Core/Game/ManaFlask.cs` decides (pure logic, tested): one line, one drink at a time, never without having read the flask, and the life flask goes first. The rest is
+  shared with the life flask (`RadarApp.Flask.cs`, `GameKeys.ManaFor`, `Poe2Live.ReadManaFlask`); `/state.manaFlask` = what it is doing. The effect's name `flask_effect_mana` is not confirmed live: until it has been seen, a wait of 3 s
+  after each drink takes its place. Not tried in the game yet, with either input.
 - Market scout (`marketScout.*`, list in `scout.json`): `Tools/MarketScout.cs` is the engine (pure logic: clock, site and disk come from outside), a port of PoE2 Round Radar's `motor.cjs`: **keep the numbers of both equal**.
   `ScoutCode.cs` reads the import code and the site's links (outside input: only known keys go through), `ScoutDesk.cs` ties it to the site, the disk and the alerts (`/tools-api/scout/…`), `ToolWindows.Scout.cs` is the box over the game,
   `ScoutSound.cs` the sound. Its JSON names are Portuguese because the screens and the saved list are PoE2 Round Radar's. Two rules: it only asks with room to spare (`TradeSite.Slack`), and a 429 stops it for 10 minutes at least.

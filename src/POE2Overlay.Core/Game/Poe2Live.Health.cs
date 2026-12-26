@@ -75,6 +75,7 @@ public sealed partial class Poe2Live
 
         // The player: life, and which side.
         Say(Reading.Life, PlayerVitals(player) is { } v ? v.HpUnreserved > 0 && v.HpCur <= v.HpUnreserved * 4 : false, $"+0x{_healthOff:X}");
+        Say(Reading.Mana, ManaFits(player), $"+0x{_manaOff:X}");
         var side = ResolveComponent(player, "Positioned") is not 0 and var pos && _reader.TryReadStruct<byte>(pos + Poe2.Positioned.Reaction, out var b) ? b : (byte)255;
         Say(Reading.Side, (side & 0x7F) == 1, $"{side}");
 

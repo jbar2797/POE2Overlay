@@ -169,6 +169,7 @@ public sealed partial class RadarApp
         b.AppendLine(state.InGame ? $"Area: {_areaName} ({state.AreaCode}), level {state.AreaLevel}, entered {(DateTime.Now - _areaSince).TotalMinutes:0.0} min ago" : "Area: none (menu, loading or character screen)");
         b.AppendLine($"Player: {state.Player.X:0}, {state.Player.Y:0}. Large map {(state.MapVisible ? "open" : "closed")}. {(_controllerMode ? "Controller" : "Mouse and keyboard")}. Window {_window.Width}x{_window.Height}.");
         if (_settings.AutoFlask.Enabled) b.AppendLine($"Automatic life flask: below {_settings.AutoFlask.LifeBelow:0} %. {FlaskStatus}.");
+        if (_settings.AutoManaFlask.Enabled) b.AppendLine($"Automatic mana flask: below {_settings.AutoManaFlask.ManaBelow:0} %. {ManaFlaskStatus}.");
         b.AppendLine(PatchSummary());
         if (job.World is string said) b.AppendLine(said);
 

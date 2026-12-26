@@ -29,7 +29,7 @@ src\POE2Overlay.App\bin\Debug\net10.0-windows\POE2Overlay.exe --console
 
 ## Rules
 
-- **Stay outside the game.** Never inject into it or hook it. Never send it a key, a click or a window message: the automatic life flask, off by default, is the only exception.
+- **Stay outside the game.** Never inject into it or hook it. Never send it a key, a click or a window message: the automatic life flask and mana flask, off by default, are the only exceptions.
 - A wrong or missing marker gets a test.
 
 ## Changes
