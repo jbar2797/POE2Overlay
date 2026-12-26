@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    HWID spoofer: randomizes every hardware ID PoE2's server reads off this machine
+    (BIOS + motherboard serials, disk serials, MachineGuid, adapter MACs) and backs the
+    originals up first. Run spoof (then launch the game), or launch to do both.
+    Pure registry work - no game memory, no injection. See docs/HWID.md.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

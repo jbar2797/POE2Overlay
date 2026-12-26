@@ -41,6 +41,15 @@ mechanic rules, `StepGuard`, `MonsterReadCheck`, the updater. A wrong or missing
 Effects live under `/Monsters/` too, so never treat "no health" as alive. `MonsterReadCheck` notices when a patch moves either reading and shows
 everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, work, reset)`: the map is published at the end of the pass.
 
+## HWID spoofer
+
+`src/POE2Overlay.Hwid` (`POE2Overlay.Hwid.exe`) randomizes every hardware ID PoE2's server reads
+off this machine — BIOS + motherboard serials, disk serials, MachineGuid, adapter MACs — and backs
+the originals up to `config/hwid_backup.json` first. Pure registry work: no game memory, no injection,
+so it spoofs before the game starts. `--spoof` then launch the game, or `--launch` to do both,
+`--restore` to undo. `docs/HWID.md` has the details.
+
+
 ## Architecture
 
 **Entry point:** `src/POE2Overlay.App/Program.cs` — attach (`ProcessHandle.AttachToPoE`) →

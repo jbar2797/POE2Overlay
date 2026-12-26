@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Pure logic only: no game, no window. `dotnet test tests/POE2Overlay.Tests` (on Linux add -p:EnableWindowsTargeting=true). -->
   <PropertyGroup>
@@ -9,6 +9,11 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.*" />
     <PackageReference Include="xunit" Version="2.*" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.*" />
+  </ItemGroup>
+
+  <!-- HWID spoofer logic (src/POE2Overlay.Hwid/Hwid.cs), linked in verbatim like Research links the trade lookup. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\POE2Overlay.Hwid\Hwid.cs" Link="Hwid\Hwid.cs" />
   </ItemGroup>
 
   <ItemGroup>

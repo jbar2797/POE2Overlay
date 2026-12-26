@@ -35,6 +35,17 @@ Stop running into dead ends. Stop leaving currency on the floor. POE2Overlay sit
 
 🎮 **Mouse or controller.** It works with both.
 
+## Spoof your hardware ID
+
+PoE2 ties your account to the hardware it first logged in on. Before a new league, run the HWID spoofer to give the server a fresh machine:
+
+```
+POE2Overlay.Hwid.exe --launch
+```
+
+It randomizes every hardware ID the server reads (BIOS, motherboard, disk serials, machine UUID, adapter MACs), backs the originals up first, and starts the game. See [docs/HWID.md](docs/HWID.md).
+
+
 ## Get started
 
 1. **[Download the latest version](https://github.com/jbar2797/POE2Overlay/releases/latest)** and unzip it anywhere.
