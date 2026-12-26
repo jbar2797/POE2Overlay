@@ -36,7 +36,7 @@ These are suggestions based on estimates, not guarantees.
 
 ## Automatic life flask
 
-Off until you turn it on, under *Life flask* in the control panel. It presses your life flask key when your life drops below the percentage you choose, and sooner when you are in danger.
+Off until you turn it on, under *Flasks* in the control panel. It presses your life flask key when your life drops below the percentage you choose, and sooner when you are in danger.
 
 - **In danger** means that your life is running out (poison, bleeding, burning ground), that another hit like the last one could kill you, or that you are very low and still falling. Then it drinks again while the flask is still healing you, as often as that helps.
 - **What it can't do:** save you from one hit larger than your life, or from damage that is stronger than your flask. A flask with *Recovery applied Instantly* helps most, because every drink heals you at once. Without it, a second drink seems to wait until the first one ends.
@@ -45,7 +45,15 @@ Off until you turn it on, under *Life flask* in the control panel. It presses yo
 - **It waits** while the game is not in front, a game screen is open, your character is dead or the flask has no charges left. The page tells you what it is doing.
 - **Close the chat first:** it can't tell when you are typing, so with low life the key would land in your message.
 - **With a controller** it is an experiment, and off unless you allow it: don't count on it yet. The game ignores the flask key in that mode and goes to its keyboard screens for about a second, so the key is pressed again there. Whether it then drinks is not confirmed. The game's option *Auto Input Method Detection* has to be on. Try it somewhere safe first.
-- **The risk:** this is the only feature that presses a key in the game. Automating that is against the rules of Path of Exile 2 and can get your account banned.
+- **The risk:** this and the mana flask are the only features that press a key in the game. Automating that is against the rules of Path of Exile 2 and can get your account banned.
+
+## Automatic mana flask
+
+Off until you turn it on, also under *Flasks*. It presses your mana flask key when your mana drops below the percentage you choose, counting only the mana that is not reserved. It works with or without the automatic life flask.
+
+- **One drink at a time:** it waits until the flask is done. If your life flask is needed at the same moment, that one goes first.
+- **The rest is the same** as for the life flask: it finds your key in the options of the game, it waits in the same situations, the chat has to be closed, and with a controller it is an unconfirmed experiment.
+- **The risk is the same too:** automated key presses are against the rules of Path of Exile 2 and can get your account banned.
 
 ## Keys
 

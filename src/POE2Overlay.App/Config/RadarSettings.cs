@@ -278,8 +278,9 @@ public sealed class RadarSettings
     public RegexMenuSettings RegexMenu { get; set; } = new();
     public MarketScoutSettings MarketScout { get; set; } = new();
 
-    /// <summary>The automatic life flask (RadarApp.Flask.cs). The only setting that lets the program press a key in the game.</summary>
+    /// <summary>The automatic life flask and mana flask (RadarApp.Flask.cs). The only settings that let the program press a key in the game.</summary>
     public AutoFlaskSettings AutoFlask { get; set; } = new();
+    public AutoManaFlaskSettings AutoManaFlask { get; set; } = new();
 
     // ── Runeshape-monolith reward overlay: value-coloured map icon + N badge + nearby reward panel. ──
     public MonolithSettings Monoliths { get; set; } = new();
@@ -340,7 +341,7 @@ public sealed class RadarSettings
 
             var json = File.ReadAllText(FilePath);
             var loaded = JsonSerializer.Deserialize<RadarSettings>(json, Json) ?? new RadarSettings();
-            loaded.ToggleHotkeys ??= new();  loaded.AutoFlask ??= new();
+            loaded.ToggleHotkeys ??= new();  loaded.AutoFlask ??= new();  loaded.AutoManaFlask ??= new();
             loaded.ToggleHotkeys.RemoveAll(h => h is null || FeatureToggles.TryGet(h.FeatureId) is null || h.Vk <= 0);
             // Existing configs are loaded verbatim (never re-seeded from defaults), so repair stale
             // patterns shipped by older builds in place, then persist the upgrade.
@@ -769,6 +770,16 @@ public sealed class AutoFlaskSettings
     /// <summary>Not a setting: the key found in the game's own file (RadarApp.UpdateFlaskKey), here so that the overlay's keys stay off it.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public int Key { get; set; } = 0x31;
     public bool WithController { get; set; }                 // the game shows its keyboard screens for a moment with each press, so the player decides
+}
+
+/// <summary>The automatic mana flask: the same for mana, below <see cref="ManaBelow"/> percent. Off until the player turns it on.</summary>
+public sealed class AutoManaFlaskSettings
+{
+    public bool Enabled { get; set; }
+    public float ManaBelow { get; set; } = 35f;              // percent of the mana that is not reserved
+    /// <summary>Not a setting, as in <see cref="AutoFlaskSettings.Key"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int Key { get; set; } = 0x32;
+    public bool WithController { get; set; }
 }
 
 /// <summary>The menu of saved stash searches. Picking one only copies it: the player pastes it in the game.</summary>

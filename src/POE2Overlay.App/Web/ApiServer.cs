@@ -631,6 +631,7 @@ public sealed class ApiServer : IDisposable
         groundItems = _settings.GroundItems, // ground-item value overlay (enabled / highlight threshold / league)
         priceCheck = _settings.PriceCheck, regexMenu = _settings.RegexMenu, marketScout = _settings.MarketScout,
         autoFlask = _settings.AutoFlask, // the automatic life flask
+        autoManaFlask = _settings.AutoManaFlask,
         hoverPrice = _settings.HoverPrice, // hover-tooltip price chip (enabled / highlight threshold)
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
         expeditionPlanner = _settings.ExpeditionPlanner, // Grand Expedition route planner (range/radius/extra %)
@@ -839,6 +840,13 @@ public sealed class ApiServer : IDisposable
                     {
                         fl.LifeBelow = Math.Clamp(fl.LifeBelow, 5f, 95f);
                         fl.Key = _settings.AutoFlask.Key; _settings.AutoFlask = fl; applied.Add(p.Name);
+                    }
+                    break;
+                case "autoManaFlask" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParse<AutoManaFlaskSettings>(p.Value) is { } mf)
+                    {
+                        mf.ManaBelow = Math.Clamp(mf.ManaBelow, 5f, 90f);
+                        mf.Key = _settings.AutoManaFlask.Key; _settings.AutoManaFlask = mf; applied.Add(p.Name);
                     }
                     break;
                 case "hoverPrice" when p.Value.ValueKind == JsonValueKind.Object:
@@ -1317,7 +1325,7 @@ public sealed class ApiServer : IDisposable
             areaName = ZoneGuide.Shared.FriendlyName(s.AreaCode),
             areaAct = ZoneGuide.Shared.Area(s.AreaCode)?.Act ?? 0,
             mapVisible = s.MapVisible, zoom = s.Zoom,
-            hpPct = s.HpPct, manaPct = s.ManaPct, esPct = s.EsPct, flask = s.FlaskStatus,
+            hpPct = s.HpPct, manaPct = s.ManaPct, esPct = s.EsPct, flask = s.FlaskStatus, manaFlask = s.ManaFlaskStatus,
             player = new { x = s.Player.X, y = s.Player.Y },
             entityCount = s.Entities.Count,
             poiCount = s.Entities.Count(e => e.Poi),
@@ -1456,7 +1464,8 @@ public sealed record RadarState(
     string ExchangeFillNote = "",
     // Grand Expedition plan (phase, top line, remnant decisions, full list) — the dashboard's full-list card. Null = none.
     ExpeditionPlanView? ExpeditionPlan = null,
-    string FlaskStatus = "Off")               // what the automatic life flask is doing (LifeFlask.Status)
+    string FlaskStatus = "Off",               // what the automatic life flask is doing (LifeFlask.Status)
+    string ManaFlaskStatus = "Off")           // and the mana flask
 {
     public static readonly RadarState Empty =
         new(false, 0, 0, false, 0, System.Numerics.Vector2.Zero,

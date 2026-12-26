@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace POE2Overlay.App.Input;
 
 /// <summary>Presses one key, as the keyboard would (<c>SendInput</c> with a scan code). It goes to whatever window is in front, so the caller has to make sure
-/// that it is the game. <b>The only place that sends input to the game, and only <c>RadarApp.Flask.cs</c> may call it.</b></summary>
+/// that it is the game: the life flask and the mana flask. <b>The only place that sends input to the game, and only <c>RadarApp.Flask.cs</c> may call it.</b></summary>
 internal static class KeyPress
 {
     private const uint Keyboard = 1, Extended = 0x0001, Up = 0x0002, ScanCode = 0x0008, VkToScanEx = 4;

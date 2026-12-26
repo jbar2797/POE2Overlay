@@ -233,12 +233,17 @@ export const PAGES = [
     ],
   },
   {
-    id: 'flask', title: 'Life flask', icon: 'flask', group: 2, lead: 'Presses your life flask key for you when your life is low.', keywords: 'auto flask life health heal potion automatic',
+    id: 'flask', title: 'Flasks', icon: 'flask', group: 2, lead: 'Presses your life flask and mana flask keys for you when life or mana is low.', keywords: 'auto flask life health heal mana potion automatic',
     sections: [
-      { title: 'Automatic life flask', custom: 'flask', help: 'This is the only feature that presses a key in the game. Automating key presses can get your account banned. It is off until you turn it on.', rows: [
+      { title: 'Automatic life flask', custom: 'flask', help: 'This and the mana flask are the only features that press a key in the game. Automating key presses can get your account banned. It is off until you turn it on.', rows: [
         { path: 'autoFlask.enabled', name: 'Press the life flask for me', help: 'Set a key here to turn it on and off while you play. It only works with the game in front, and it finds your key in the options of the game.' },
         { path: 'autoFlask.lifeBelow', ...num(5, 95, 5, '%'), name: 'Drink when life is under', help: 'In danger it does not wait for this: when life is running out, or when another hit like the last one could kill you, it drinks earlier, and again while the flask is still healing you.' },
         { path: 'autoFlask.withController', name: 'Also with a controller (experiment)', help: 'Not confirmed to work yet, so do not count on it. The game shows its keyboard screens for a moment each time, and the key is pressed again there. Try it somewhere safe first.' },
+      ] },
+      { title: 'Automatic mana flask', custom: 'manaFlask', help: 'This presses a key in the game too, with the same risk: it can get your account banned. It is off until you turn it on.', rows: [
+        { path: 'autoManaFlask.enabled', name: 'Press the mana flask for me', help: 'Set a key here to turn it on and off while you play. It works without the life flask too. When both are needed, the life flask goes first.' },
+        { path: 'autoManaFlask.manaBelow', ...num(5, 90, 5, '%'), name: 'Drink when mana is under', help: 'Of the mana that is not reserved. It drinks once and waits until the flask is done.' },
+        { path: 'autoManaFlask.withController', name: 'Also with a controller (experiment)', help: 'Works like the one of the life flask, and is not confirmed either. Try it somewhere safe first.' },
       ] },
     ],
   },

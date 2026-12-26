@@ -3,7 +3,7 @@ namespace POE2Overlay.Core.Game;
 /// <summary>What the overlay reads from the game, by what it is for. The checks are in Poe2Live.Health.cs and in the features themselves.</summary>
 public enum Reading
 {
-    Character, AreaName, AreaLevel, Terrain, Entities, Position, Camera, Map, Life, Side, Monsters, Rarity, Icons, Items, League, Interface,
+    Character, AreaName, AreaLevel, Terrain, Entities, Position, Camera, Map, Life, Mana, Side, Monsters, Rarity, Icons, Items, League, Interface,
     // Only while the player uses them.
     Expedition, Atlas, Ritual, Runeforge, Exchange, Temple,
 }

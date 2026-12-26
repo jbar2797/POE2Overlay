@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## Unreleased
+
+### Added
+
+- **Automatic mana flask, off until you turn it on.** It presses your mana flask key when your mana drops below the percentage you choose, one drink at a time, and lets the life flask go first. It finds your key in the game's own options. You find it next to the life flask, on the page that is now called *Flasks*. Like the life flask, it presses a key in the game: that can get your account banned, so think before you turn it on. With a controller it is only an experiment, off by default.
+
 ## 0.32.0 (2026-12-25)
 
 ### Added

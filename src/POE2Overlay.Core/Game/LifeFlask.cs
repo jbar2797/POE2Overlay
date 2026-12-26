@@ -11,7 +11,7 @@ public sealed class LifeFlask
     /// <summary>One frame. <paramref name="Life"/>, <paramref name="Flask"/>: null = could not be read. <paramref name="KeyProblem"/>: why the key can't be pressed.
     /// <paramref name="Now"/> in milliseconds.</summary>
     public readonly record struct Moment(bool GameInFront, bool InGame, bool ScreenOpen, bool Controller, bool LifeWrong, Poe2Live.Vitals? Life, long Now,
-        Poe2Live.LifeFlaskState? Flask = null, string? KeyProblem = null);
+        Poe2Live.FlaskState? Flask = null, string? KeyProblem = null);
 
     /// <summary>The player's choice: the line in percent of life. Danger doesn't wait for it.</summary>
     public readonly record struct Rule(bool Enabled, float BelowPct, bool WithController);
@@ -47,6 +47,9 @@ public sealed class LifeFlask
 
     /// <summary>Why it pressed, for the log.</summary>
     public string Reason { get; private set; } = "";
+
+    /// <summary>A press is waiting to be seen: the mana flask leaves the keyboard alone meanwhile.</summary>
+    public bool Waiting => _watching != null;
 
     /// <summary>What came of the last press, only in the frame in which it is known: whether the flask was drunk, and after how long.</summary>
     public (bool Drunk, long Ms)? Outcome { get; private set; }

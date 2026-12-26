@@ -72,12 +72,12 @@ public sealed class LifeFlaskTests
     }
 
     // ── the flask itself ──
-    private static Poe2Live.LifeFlaskState Flask(int charges, bool healing = false, bool atOnce = false) => new(charges, 10, healing, atOnce);
+    private static Poe2Live.FlaskState Flask(int charges, bool healing = false, bool atOnce = false) => new(charges, 10, healing, atOnce);
     private static readonly LifeFlask.Rule Pad = On with { WithController = true };
     private static LifeFlask.Moment WithPad(int life, int charges, long now, bool healing = false) => At(life, now) with { Controller = true, Flask = Flask(charges, healing) };
 
     /// <summary>Life moves in a straight line, one frame every 10 ms; true when it pressed on the way.</summary>
-    private static bool Move(LifeFlask f, int from, int to, long start, int ms, Poe2Live.LifeFlaskState flask)
+    private static bool Move(LifeFlask f, int from, int to, long start, int ms, Poe2Live.FlaskState flask)
     {
         var pressed = false;
         for (var t = 0; t <= ms; t += 10) pressed |= f.Press(On, At(from + (to - from) * t / ms, start + t) with { Flask = flask });

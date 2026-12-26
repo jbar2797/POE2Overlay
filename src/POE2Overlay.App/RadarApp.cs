@@ -1128,7 +1128,7 @@ public sealed partial class RadarApp : IDisposable
             }
         }
         else { if (_hpFrame.Count > 0) _hpFrame.Clear(); if (_itemFrame.Count > 0) _itemFrame.Clear(); if (_lootTagFrame.Count > 0) _lootTagFrame.Clear(); if (_atlasMarkFrame.Count > 0) _atlasMarkFrame.Clear(); _hoverFrame = null; }
-        TickFlask(inGame, inGameState, areaInstance, localPlayer, life);
+        TickFlasks(inGame, inGameState, areaInstance, localPlayer, life);
 
         // Zone-load guard: the world snapshot lags the live chain by up to one world pass, so right after a
         // zone change its entities/terrain/route still belong to the PREVIOUS area. Only draw them once the
@@ -1153,7 +1153,7 @@ public sealed partial class RadarApp : IDisposable
             snap.AreaCode, _charName, snap.CharLevel, _worldMs, _renderMs, mr.Markers, _fps,
             ex.Open, ex.Summary, ex.Offered, ex.Wanted, ex.HaveQty, ex.FillNote,
             _expPlanRender is { View: { } epState } eprState && eprState.AreaHash == snap.AreaHash ? epState : null,
-            FlaskStatus);
+            FlaskStatus, ManaFlaskStatus);
 
         var realActive = _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd;
         // "Always show" draws the overlay even when PoE2 isn't focused (for dashboard calibration).
@@ -1407,7 +1407,7 @@ public sealed partial class RadarApp : IDisposable
             _controllerMode = controller;
             Console.WriteLine($"\n[ui] the game switched to {(controller ? "controller" : "mouse and keyboard")} mode");
         }
-        _steps.Run("Flask key", UpdateFlaskKey);
+        _steps.Run("Flask keys", UpdateFlaskKeys);
 
         // Resolve + price unique ground drops (art basename → name + ex value) for the loot overlay.
         _steps.Run("Price list", _priceBook.RefreshIfDue);
