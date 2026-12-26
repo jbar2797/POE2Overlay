@@ -278,6 +278,9 @@ public sealed class RadarSettings
     public RegexMenuSettings RegexMenu { get; set; } = new();
     public MarketScoutSettings MarketScout { get; set; } = new();
 
+    /// <summary>The automatic life flask (RadarApp.Flask.cs). The only setting that lets the program press a key in the game.</summary>
+    public AutoFlaskSettings AutoFlask { get; set; } = new();
+
     // ── Runeshape-monolith reward overlay: value-coloured map icon + N badge + nearby reward panel. ──
     public MonolithSettings Monoliths { get; set; } = new();
 
@@ -337,7 +340,7 @@ public sealed class RadarSettings
 
             var json = File.ReadAllText(FilePath);
             var loaded = JsonSerializer.Deserialize<RadarSettings>(json, Json) ?? new RadarSettings();
-            loaded.ToggleHotkeys ??= new();
+            loaded.ToggleHotkeys ??= new();  loaded.AutoFlask ??= new();
             loaded.ToggleHotkeys.RemoveAll(h => h is null || FeatureToggles.TryGet(h.FeatureId) is null || h.Vk <= 0);
             // Existing configs are loaded verbatim (never re-seeded from defaults), so repair stale
             // patterns shipped by older builds in place, then persist the upgrade.
@@ -756,6 +759,16 @@ public sealed class MarketScoutSettings
     public bool ShowBox { get; set; } = true;                // the box on the left of the game
     public bool Sound { get; set; } = true;
     public int Volume { get; set; } = 50;                    // percent
+}
+
+/// <summary>The automatic life flask: presses the game's own key for it below <see cref="LifeBelow"/> percent of life. Off until the player turns it on.</summary>
+public sealed class AutoFlaskSettings
+{
+    public bool Enabled { get; set; }
+    public float LifeBelow { get; set; } = 65f;              // percent of the life that is not reserved
+    /// <summary>Not a setting: the key found in the game's own file (RadarApp.UpdateFlaskKey), here so that the overlay's keys stay off it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int Key { get; set; } = 0x31;
+    public bool WithController { get; set; }                 // the game shows its keyboard screens for a moment with each press, so the player decides
 }
 
 /// <summary>The menu of saved stash searches. Picking one only copies it: the player pastes it in the game.</summary>

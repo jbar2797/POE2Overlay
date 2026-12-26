@@ -62,9 +62,9 @@ Press **F3** in game to open the control panel. Turn anything on or off, change 
 
 **Is it free?** Yes, and the code is open for anyone to read.
 
-**Does it play for me?** No. It only shows you information. It never clicks, never presses a key, and never changes the game.
+**Does it play for me?** No, with one exception that you have to turn on yourself: it can press your life flask key when your life is low. Everything else only shows you information.
 
-**Can I get banned?** It's possible. POE2Overlay reads the game's memory, which may break Path of Exile 2's Terms of Service. Nobody can promise your account is safe, so use it at your own risk.
+**Can I get banned?** It's possible. POE2Overlay reads the game's memory, which may break Path of Exile 2's Terms of Service. Nobody can promise your account is safe, so use it at your own risk. The automatic life flask adds to that risk, because the game's rules don't allow automated key presses. It is off unless you turn it on.
 
 **Something looks wrong?** [Tell us about it](https://github.com/jbar2797/POE2Overlay/issues/new/choose). The [guide](docs/GUIDE.md#report-a-problem) shows what to include.
 

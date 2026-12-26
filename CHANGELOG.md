@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## 0.32.0 (2026-12-25)
+
+### Added
+
+- **Automatic life flask, off until you turn it on.** It presses your life flask key when your life drops below the percentage you choose, and it watches how your life moves: when poison or bleeding is about to kill you, or another hit like the last one could, it drinks earlier, and again while the flask is still healing you. It keeps the last drink for danger. Drinking at your percentage is confirmed in play with mouse and keyboard; the danger part has only been tried in simulated fights so far, and no flask saves you from one hit larger than your life. It finds your key in the game's own options. You find it under *Life flask* in the control panel. With a controller it is only an experiment, off by default: the game shows its keyboard screens for a moment each time, and the drink is not confirmed to work yet. It replaces the auto-flask that 0.23.0 took out, and it is the only feature that presses a key in the game: that can get your account banned, so think before you turn it on.
+
 ## 0.31.1 (2026-12-25)
 
 ### Fixed

@@ -34,6 +34,19 @@ Everything here can be turned on, off or changed in the control panel (**F3**).
 
 These are suggestions based on estimates, not guarantees.
 
+## Automatic life flask
+
+Off until you turn it on, under *Life flask* in the control panel. It presses your life flask key when your life drops below the percentage you choose, and sooner when you are in danger.
+
+- **In danger** means that your life is running out (poison, bleeding, burning ground), that another hit like the last one could kill you, or that you are very low and still falling. Then it drinks again while the flask is still healing you, as often as that helps.
+- **What it can't do:** save you from one hit larger than your life, or from damage that is stronger than your flask. A flask with *Recovery applied Instantly* helps most, because every drink heals you at once. Without it, a second drink seems to wait until the first one ends.
+- **The last drink** is kept for danger.
+- **The key** is the one your life flask has in the options of the game: it is found for you. It has to be one key of the keyboard, without Ctrl, Shift or Alt. Give the switch a hotkey to turn it on and off while you play.
+- **It waits** while the game is not in front, a game screen is open, your character is dead or the flask has no charges left. The page tells you what it is doing.
+- **Close the chat first:** it can't tell when you are typing, so with low life the key would land in your message.
+- **With a controller** it is an experiment, and off unless you allow it: don't count on it yet. The game ignores the flask key in that mode and goes to its keyboard screens for about a second, so the key is pressed again there. Whether it then drinks is not confirmed. The game's option *Auto Input Method Detection* has to be on. Try it somewhere safe first.
+- **The risk:** this is the only feature that presses a key in the game. Automating that is against the rules of Path of Exile 2 and can get your account banned.
+
 ## Keys
 
 | Key | What it does |

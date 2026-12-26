@@ -3,7 +3,7 @@ import { store, watch, isOn, refreshSettings, refreshState, loadStatic, whenSave
 import { PAGES, ROWS, MASTER, GROUP_PAGE, rowOf } from './settings.js';
 import { section, toggle, leavePage, live } from './controls.js';
 import { sample } from './preview.js';
-import { hpBars, prices } from './pages/parts.js';
+import { hpBars, prices, flask } from './pages/parts.js';
 import home from './pages/home.js';
 import { rules, hidden } from './pages/rules.js';
 import landmarks from './pages/landmarks.js';
@@ -14,7 +14,7 @@ import regex from './pages/regex.js';
 import { searches, scoutPlace } from './pages/market.js';
 
 const $ = id => document.getElementById(id);
-const CUSTOM = { hpbars: hpBars, prices, scout: scoutPlace };
+const CUSTOM = { hpbars: hpBars, prices, scout: scoutPlace, flask };
 // Pages (or tabs) with their own code; the rest is built from settings.js alone.
 const VIEWS = { home: home, 'rules/rules': rules, 'rules/hidden': hidden, landmarks: landmarks, 'atlas/maps': atlasMaps,
   'atlas/colors': atlasGroups, 'atlas/hideouts': atlasHideouts, 'expedition/islands': rumours, hotkeys: keys, diagnostics: diagnostics, regex, 'market/searches': searches };

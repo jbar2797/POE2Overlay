@@ -90,6 +90,10 @@ public static class FeatureToggles
         new("currencyExchange.enabled", "Currency Exchange panel", "Prices", s => s.CurrencyExchange.Enabled, (s, v) => s.CurrencyExchange.Enabled = v),
         new("currencyExchange.collapsed", "Currency Exchange panel collapsed", "Prices", s => s.CurrencyExchange.Collapsed, (s, v) => s.CurrencyExchange.Collapsed = v),
 
+        // ── Flask (the only feature that presses a key in the game) ──
+        new("autoFlask.enabled", "Automatic life flask", "Flask", s => s.AutoFlask.Enabled, (s, v) => s.AutoFlask.Enabled = v, "Presses your life flask key when your life is low"),
+        new("autoFlask.withController", "Life flask with a controller", "Flask", s => s.AutoFlask.WithController, (s, v) => s.AutoFlask.WithController = v, "An experiment: the game shows its keyboard screens for a moment each time"),
+
         // ── Temple ──
         new("temple.enabled", "Temple guide", "Temple", s => s.Temple.Enabled, (s, v) => s.Temple.Enabled = v, "Where each room card goes, while the Temple Console is open"),
         new("temple.showPanel", "Temple guide panel", "Temple", s => s.Temple.ShowPanel, (s, v) => s.Temple.ShowPanel = v),
@@ -185,6 +189,7 @@ public static class FeatureToggles
         if (s.ReportHotkey > 0) list.Add((s.ReportHotkey, $"{VkName(s.ReportHotkey)} · problem report"));
         if (s.PriceCheck is { Enabled: true, Hotkey: > 0 } pc) list.Add((pc.Hotkey, $"{VkName(pc.Hotkey)} · price check"));
         if (s.RegexMenu is { Enabled: true, Hotkey: > 0 } rx) list.Add((rx.Hotkey, $"{VkName(rx.Hotkey)} · regex menu"));
+        if (s.AutoFlask is { Enabled: true, Key: > 0 } fl) list.Add((fl.Key, $"{VkName(fl.Key)} {FlaskLabel}"));       // the overlay would see its own key press
         return list.OrderBy(k => k.Item1).ToList();
     }
 
@@ -197,6 +202,13 @@ public static class FeatureToggles
             if (bvk == vk) return $"already a built-in hotkey ({label})";
         return null;
     }
+
+    /// <summary>Why the automatic flask can't press the key the game has for it; null = it can. The overlay would react to a key of its own.</summary>
+    public static string? FlaskKeyProblem(RadarSettings s, int vk)
+        => vk == 0 ? "in the game, give the life flask one key of the keyboard, without Ctrl, Shift or Alt"
+            : BuiltInHotkeys(s).Any(b => b.Vk == vk && !b.Label.EndsWith(FlaskLabel, StringComparison.Ordinal)) || (s.ToggleHotkeys ?? []).Any(h => h.Vk == vk)
+                ? $"your life flask key, {VkName(vk)}, also does something in the overlay" : null;
+    private const string FlaskLabel = "· life flask";
 
     /// <summary>Friendly Windows VK name (F1–F24, digits, letters, numpad, common keys).</summary>
     public static string VkName(int vk) => vk switch

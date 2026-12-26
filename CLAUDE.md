@@ -8,8 +8,8 @@ changelog, the license and the credits. "PoE2 Round Radar", without Plus, is ano
 `CONTRIBUTING.md` and here. Never promise that an account is safe. Settings shared by all projects are in `Directory.Build.props`.
 
 External memory-reading **map/radar overlay for Path of Exile 2**. .NET 10, Windows, x64 only.
-Reads game state out of process (no injection) and draws an overlay; it never
-sends input to the game. Forked from a PoE1 framework, since rewritten around the live PoE2 layout.
+Reads game state out of process (no injection) and draws an overlay; one opt-in
+feature, the automatic life flask, presses a key in the game. Forked from a PoE1 framework, since rewritten around the live PoE2 layout.
 
 **Independent project.** The repository is `jbar2797/POE2Overlay`. It started as a fork of `Polatto/POE2Radar` and no longer follows it: releases,
 update checks (`Updater.Repo`) and pull requests are this repository's own. Never point any of them at the original.
@@ -22,8 +22,9 @@ update checks (`Updater.Repo`) and pull requests are this repository's own. Neve
 **Stay external.** Memory access via `OpenProcess` + `ReadProcessMemory`. **Never** inject into the
 PoE2 process — no DLL injection, no function hooking, no packet manipulation.
 
-**No input to the game.** Never send a key, a click or a window message to PoE2 (`SendInput`, `PostMessage`,
-…). The auto-flask that did was removed on 2026-12-23: too risky. The radar only shows information.
+**Input to the game: the life flask only.** The automatic life flask (`autoFlask.*`) presses one key with `SendInput`; the owner asked for it back on 2026-12-25, after it had
+been removed on the 23rd. It stays off by default, and `Input/KeyPress.cs` is called from `RadarApp.Flask.cs` and nowhere else. Nothing else sends a key, a click or a window
+message to PoE2: any other automation is the owner's decision, never a side effect of a feature. Player texts must keep saying that it exists and that it can get an account banned.
 
 **Offset discovery lives in Research.** The overlay just reads; reverse-engineering/probes live in
 `POE2Overlay.Research`. When a patch breaks reads, run the Research probes, re-validate, commit.
@@ -80,7 +81,7 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   grid↔world scale (250/23 ≈ 10.87).
 
 **Overlay** (`src/POE2Overlay.App/`):
-- `RadarApp.cs` (the two loops and what they share; one `RadarApp.<Feature>.cs` for each feature: Atlas, Expedition, GameWindows, Input, Labels, Monoliths, Navigation, Report, Terrain) — **two threads** (the render thread is never blocked by the heavy walk):
+- `RadarApp.cs` (the two loops and what they share; one `RadarApp.<Feature>.cs` for each feature: Atlas, Expedition, Flask, GameWindows, Input, Labels, Monoliths, Navigation, Report, Terrain) — **two threads** (the render thread is never blocked by the heavy walk):
   - *Render loop* (`Tick`, ~`FpsCap` Hz): fast per-frame reads on its OWN reader stack (`_liveRender`) —
     live player/vitals/camera/map + HP-bar live pos — then draws from the lock-free
     published snapshots. Publishes `RadarState` for the API.
@@ -160,6 +161,17 @@ everything meanwhile. In `WorldTick`, wrap every feature in `_steps.Run(name, wo
   the trade site with its limits (every request passes the 36-per-5-minutes gate: more earns a 10-minute block). `Core/Game/Poe2Live.Item.cs` reads the whole item and `ItemText.cs` writes it like the game's
   Ctrl+Alt+C, from `poe2_items.json` (after a patch: `python tools/item-data/regenerate.py`). The screens in `Web/Tools` are BUILT from https://github.com/ThePoyer/poe2-round-radar
   (`python tools/round-radar/update.py <app folder> --build`): never edit them by hand. Picking a regex only copies it: no key goes to the game.
+- Automatic life flask (`autoFlask.*`, off by default): `Core/Game/LifeFlask.cs` decides (pure logic, tested): only with the game in front, in an area, alive, no game screen open and life read for certain
+  (`PatchWatch.Wrong(Reading.Life)`, whatever `hideWrongReadings` says). `RadarApp.Flask.cs` runs it on the render loop, `Input/KeyPress.cs` presses. `/state.flask` = what it is doing, `[flask]` lines in the log = each press.
+  It can't tell that the chat is open. The key is the game's own: `GameKeys.cs` reads it from `poe2_production_Config.ini` (with a controller the game uses `[WASD_ACTION_KEYS]`, whatever the mouse mode is).
+  `Poe2Live.Flask.cs` reads the flask's charges, cost, whether a part heals at once and whether its effect is on the player (`Buffs`; ✓ live 2026-12-25). `LifeTrend.cs` = how life moves: the drain over 0.8 s and the
+  largest hit of the last 2.5 s. Two reasons to drink: life under the line with nothing healing, or **danger** (life runs out in seconds, the next hit could kill, very low and falling), which drinks again during a heal
+  (the line: ✓ live 2026-12-25, 20 of 20 presses with the keyboard; danger: only in the made-up fights so far).
+  **Changing a number or a rule: `LifeFlaskFightTests` fights made-up fights; compare the 1,500 random ones before and after.** Every press is checked (effect there or charges gone) and tried again when it did nothing.
+  **With a controller** (`autoFlask.withController`, off by default): the game drops every keyboard action in that mode but weapon swap, highlight, chat, map, screenshot, item descriptions and portal scroll. A flask key
+  nobody took makes it change to its keyboard screens (✓ live 2026-12-25: after 50 ms, for 0.9 s). Its code replays the action there, but the one live press was not drunk, so the key is pressed again once those screens are
+  up (not confirmed live yet). It needs the game's `auto_input_method_switching`. There is no way without that change: a virtual controller is another device, which the game offers to player 2, and
+  `auto_logout_on_controller_disconnect` can end the session when it goes.
 - Market scout (`marketScout.*`, list in `scout.json`): `Tools/MarketScout.cs` is the engine (pure logic: clock, site and disk come from outside), a port of PoE2 Round Radar's `motor.cjs`: **keep the numbers of both equal**.
   `ScoutCode.cs` reads the import code and the site's links (outside input: only known keys go through), `ScoutDesk.cs` ties it to the site, the disk and the alerts (`/tools-api/scout/…`), `ToolWindows.Scout.cs` is the box over the game,
   `ScoutSound.cs` the sound. Its JSON names are Portuguese because the screens and the saved list are PoE2 Round Radar's. Two rules: it only asks with room to spare (`TradeSite.Slack`), and a 429 stops it for 10 minutes at least.

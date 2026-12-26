@@ -8,7 +8,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- App version — bump per release and tag the repo to match (vX.Y.Z). UpdateChecker compares this
          to the latest GitHub release/tag so the user is told when they're out of date. -->
-    <Version>0.31.1</Version>
+    <Version>0.32.0</Version>
     <!-- The exe is POE2Overlay.exe. Title and product are what Windows shows (Task Manager, file properties). -->
     <AssemblyName>POE2Overlay</AssemblyName>
     <AssemblyTitle>POE2Overlay</AssemblyTitle>
