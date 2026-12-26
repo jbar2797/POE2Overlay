@@ -1641,21 +1641,21 @@ public sealed partial class Poe2Live
     public readonly record struct HoveredItem(nint Item, Rarity Rarity, string? Art, bool Identified,
         string? Name, int Stack, float BoxX, float BoxY, float BoxW, float BoxH);
 
-    /// <summary>Read the item currently under the cursor in an item UI (inventory/stash/vendor/reward): the
-    /// innermost VISIBLE UiElement whose screen rect holds the cursor and that carries an item entity at
-    /// +0x4F8 (<see cref="Poe2Offsets.Ritual.TileSlotItem"/> — the universal item-slot field). Reads its
-    /// identity (<see cref="ReadIdentityFromItem"/>) + stack count and returns the slot's screen rect for the
-    /// overlay to anchor a price chip to. Returns null when nothing item-like is hovered. One pruned visible-
-    /// tree walk (invisible subtrees skipped; per element just a +0x4F8 read, rects only for item slots) —
-    /// meant to run THROTTLED on the world thread. <paramref name="curX"/>/<paramref name="curY"/> are
-    /// overlay-client pixels (TryUiElementRect space).</summary>
-    public HoveredItem? ReadHoveredItem(nint inGameState, float winW, float winH, float curX, float curY, int maxNodes = 40000)
+    /// <summary>An item slot on screen: its element, the item in it and its rectangle in overlay pixels.</summary>
+    public readonly record struct ItemSlot(nint El, nint Item, float X, float Y, float W, float H)
     {
-        var (uiRoot, controller) = _ui.Resolve(inGameState);
-        if (uiRoot == 0) return null;
-        const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
+        public bool Holds(float x, float y) => x >= X && x <= X + W && y >= Y && y <= Y + H;
+    }
 
-        nint bestEl = 0, bestItem = 0; var bestArea = float.MaxValue;
+    /// <summary>Every visible item slot of any item UI (inventory, stash, vendor, reward): the elements that carry an item entity at
+    /// <see cref="Poe2Offsets.Ritual.TileSlotItem"/>, the universal item-slot field. One walk of the visible tree (hidden subtrees are skipped),
+    /// meant to run THROTTLED on the world thread; hover prices and the waystone and tablet guide share its result.</summary>
+    public List<ItemSlot> ReadItemSlots(nint inGameState, float winW, float winH, int maxNodes = 40000)
+    {
+        var slots = new List<ItemSlot>();
+        var (uiRoot, controller) = _ui.Resolve(inGameState);
+        if (uiRoot == 0) return slots;
+        const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
 
         var queue = new Queue<nint>(); queue.Enqueue(uiRoot);
         var visited = new HashSet<nint>();
@@ -1669,25 +1669,35 @@ public sealed partial class Poe2Live
                 for (long k = 0; k < nn; k++) queue.Enqueue(Ptr(f + (nint)(k * 8)));
             if (el == uiRoot) continue;
 
-            // Item slot? (+0x4F8 → item entity, validated by a RenderItem component.) Keep the SMALLEST
-            // cursor-containing slot (the innermost — grids nest the slot inside panel elements).
             var it = Ptr(el + Poe2.Ritual.TileSlotItem);
-            if (it != 0 && ResolveComponent(it, "RenderItem") != 0
-                && TryUiElementRect(el, winW, winH, out var rx, out var ry, out var rw, out var rh, rescale: controller)
-                && curX >= rx && curX <= rx + rw && curY >= ry && curY <= ry + rh)
-            {
-                var area = rw * rh;
-                if (area < bestArea) { bestArea = area; bestEl = el; bestItem = it; }
-            }
+            if (it != 0 && KindOf(it) != ItemKind.None
+                && TryUiElementRect(el, winW, winH, out var rx, out var ry, out var rw, out var rh, rescale: controller))
+                slots.Add(new ItemSlot(el, it, rx, ry, rw, rh));
         }
+        return slots;
+    }
 
-        if (bestItem == 0) return null;
-        var (rarity, art, identified, name) = ReadIdentityFromItem(bestItem);
-        var stackComp = ResolveComponent(bestItem, "Stack");
+    /// <summary>The slot under a point: the smallest that holds it (grids nest the slot inside panel elements).</summary>
+    public static ItemSlot? SlotAt(IReadOnlyList<ItemSlot> slots, float x, float y)
+    {
+        ItemSlot? best = null;
+        foreach (var s in slots) if (s.Holds(x, y) && (best is not { } b || s.W * s.H < b.W * b.H)) best = s;
+        return best;
+    }
+
+    /// <summary>The item under the cursor in an item UI (inventory/stash/vendor/reward), with its identity, its stack and the slot's screen
+    /// rect for the overlay to anchor to. Null when nothing item-like is hovered. <paramref name="curX"/>/<paramref name="curY"/> are
+    /// overlay-client pixels (TryUiElementRect space). Walks the interface: throttle it.</summary>
+    public HoveredItem? ReadHoveredItem(nint inGameState, float winW, float winH, float curX, float curY)
+        => SlotAt(ReadItemSlots(inGameState, winW, winH), curX, curY) is { } slot ? Identify(slot) : null;
+
+    /// <summary>What is in a slot: price identity and stack.</summary>
+    public HoveredItem Identify(in ItemSlot slot)
+    {
+        var (rarity, art, identified, name) = ReadIdentityFromItem(slot.Item);
+        var stackComp = ResolveComponent(slot.Item, "Stack");
         var stack = 0; if (stackComp != 0) _reader.TryReadStruct<int>(stackComp + Poe2.StackComponent.Count, out stack);
-
-        TryUiElementRect(bestEl, winW, winH, out var bx, out var by, out var bw, out var bh, rescale: controller);
-        return new HoveredItem(bestItem, rarity, art, identified, name, stack, bx, by, bw, bh);
+        return new HoveredItem(slot.Item, rarity, art, identified, name, stack, slot.X, slot.Y, slot.W, slot.H);
     }
 
     /// <summary>The world Entity currently under the cursor (monsters/NPCs/doodads/ground items included), or

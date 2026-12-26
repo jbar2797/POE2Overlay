@@ -1242,6 +1242,7 @@ public sealed partial class RadarApp : IDisposable
             LootTags: _lootTagFrame.Count > 0 ? _lootTagFrame : null,
             GroundCursor: groundCursor,
             HoverPrice: _hoverFrame,
+            MapItems: MapItemsNow(inGameState),
             // Runeshape monoliths: value-coloured map markers + nearby reward panel (world-space).
             Monoliths: monoliths,
             Essences: worldFresh && _essRender.AreaHash == _areaHash ? _essRender.Markers : null,
@@ -1433,7 +1434,9 @@ public sealed partial class RadarApp : IDisposable
 
         // Hover price — the item under the cursor in an item UI (inventory/stash/vendor), priced + published
         // as a spec the render thread anchors beside the game tooltip (its rect re-read live).
-        RunWindow("Item prices", Reading.Items, () => UpdateHoverPrice(inGameState), () => { _hoverPrice = null; _hoveredItem = null; });
+        RunWindow("Item slots", Reading.Items, () => UpdateItemSlots(inGameState), ForgetItemSlots);
+        RunWindow("Item prices", Reading.Items, UpdateHoverPrice, () => _hoverPrice = null);
+        RunWindow("Waystones and tablets", Reading.Items, UpdateMapItems, ForgetMapItems);
         RunWindow("Game windows", Reading.Interface, () => UpdateGameWindows(inGameState), () => _gameWindows = []);
 
         // Runeshape monolith rewards — resolve each in-world monolith device + price its offered rewards

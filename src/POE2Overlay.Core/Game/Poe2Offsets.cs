@@ -552,6 +552,7 @@ public static class Poe2
         public const int FlagModifyPosBit = 0x0A; // when set, PositionModifier (+0x108) is added to the parent pos
         public const int ScaleIndex     = 0x172; // byte; selects which axis scale(s) apply (1=v1,2=v2,3=v1×v2). root=3. 2026-09-05 league patch: -0x18 (was 0x18A).
         public const int Text           = 0x358; // ✓ Steam 1.0: std::wstring verified on quest, HUD and ground-loot elements
+        public const int Tooltip        = 0x598; // ✓ live 2026-12-25 (mouse and controller): the tooltip element of an item slot, whose Parent is that slot. 0 until first shown, and it stays "visible" after it closes. Research --tooltip-hunt.
         public const int SizeW          = 0x270; // ✓ float unscaled width  (atlas node = 40). 2026-09-05 league patch: -0x18 (was 0x288).
         public const int SizeH          = 0x274; // ✓ float unscaled height (atlas node = 40). 2026-09-05 league patch: -0x18 (was 0x28C).
         public const int Name           = 0x98;  // ✓ 1.0: inline std::wstring element name ("HUDRight", "expedition_hud_display") — Research --ui-strings-dump 2026-12-19

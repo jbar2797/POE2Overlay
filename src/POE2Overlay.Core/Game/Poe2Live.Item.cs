@@ -39,6 +39,24 @@ public sealed partial class Poe2Live
             Math.Max(1, Int("Stack", Poe2.StackComponent.Count)), GemLevel(Int("SkillGem", Poe2.SkillGemComponent.Level), corrupted ? Int("SkillGem", Poe2.SkillGemComponent.LevelBonus) : 0), corrupted && (flags & Poe2.BaseComponent.TwiceCorruptedBit) != 0);
     }
 
+    private enum ItemKind : byte { None, Item, MapItem }
+    private readonly Dictionary<nint, ItemKind> _itemKinds = new();
+    private long _itemKindsUntil;
+
+    /// <summary>Whether an item is a tablet or a waystone.</summary>
+    public bool IsMapItem(nint item) => KindOf(item) == ItemKind.MapItem;
+
+    /// <summary>What an entity in a slot is. All items of a base share the details object, so the answer is kept with it: a full stash tab asks this
+    /// for hundreds of slots at a time. Forgotten every 10 s, because the game can put other details at the same address.</summary>
+    private ItemKind KindOf(nint item)
+    {
+        var details = Ptr(item + Poe2.Entity.EntityDetailsPtr); if (details == 0) return ItemKind.None;
+        if (Environment.TickCount64 > _itemKindsUntil) { _itemKinds.Clear(); _itemKindsUntil = Environment.TickCount64 + 10_000; }
+        if (_itemKinds.TryGetValue(details, out var known)) return known;
+        var kind = ResolveComponent(item, "RenderItem") == 0 ? ItemKind.None : MapItemRater.IsMapItem(ReadStdWString(details + Poe2.EntityDetails.Name)) ? ItemKind.MapItem : ItemKind.Item;
+        return _itemKinds[details] = kind;
+    }
+
     /// <summary>The level the game shows: the gem's own levels plus what corruption added or took. The component keeps them apart.</summary>
     private static int GemLevel(int own, int bonus) => own is > 0 and <= 40 ? own + (Math.Abs(bonus) <= 3 ? bonus : 0) : 0;
 

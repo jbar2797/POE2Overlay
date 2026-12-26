@@ -183,6 +183,40 @@ internal sealed class OverlayPen : IDisposable
         _rt.DrawLine(m + p1, m + p2, _brush, w);
     }
 
+    /// <summary>A check mark, in a square of side <paramref name="size"/>.</summary>
+    public void Tick(float x, float y, float size, Color4 color)
+    {
+        _brush.Color = color; var w = MathF.Max(1.5f, size * 0.13f);
+        NumVec2 a = new(x + size * 0.27f, y + size * 0.52f), b = new(x + size * 0.44f, y + size * 0.69f), c = new(x + size * 0.74f, y + size * 0.33f);
+        _rt.DrawLine(a, b, _brush, w); _rt.DrawLine(b, c, _brush, w);
+    }
+
+    /// <summary>A plus sign, in a square of side <paramref name="size"/>.</summary>
+    public void Plus(float x, float y, float size, Color4 color)
+    {
+        _brush.Color = color; float w = MathF.Max(1.5f, size * 0.13f), a = size * 0.24f; var c = new NumVec2(x + size * 0.5f, y + size * 0.5f);
+        _rt.DrawLine(c - new NumVec2(a, 0), c + new NumVec2(a, 0), _brush, w); _rt.DrawLine(c - new NumVec2(0, a), c + new NumVec2(0, a), _brush, w);
+    }
+
+    /// <summary>An exclamation mark, in a square of side <paramref name="size"/>.</summary>
+    public void Alert(float x, float y, float size, Color4 color)
+    {
+        _brush.Color = color; float w = MathF.Max(2f, size * 0.16f), cx = x + size * 0.5f;
+        _rt.DrawLine(new(cx, y + size * 0.2f), new(cx, y + size * 0.58f), _brush, w); _rt.DrawLine(new(cx, y + size * 0.68f), new(cx, y + size * 0.68f + w), _brush, w);
+    }
+
+    /// <summary>A star, in a square of side <paramref name="size"/>.</summary>
+    public void Star(float x, float y, float size, Color4 color)
+    {
+        _star ??= SvgPath.Geometry((ID2D1Factory)_rt.Factory, new[] { StarShape }, p => p);
+        var before = _rt.Transform;
+        _rt.Transform = System.Numerics.Matrix3x2.CreateScale(size / 24f) * System.Numerics.Matrix3x2.CreateTranslation(x, y) * before;
+        _brush.Color = color; if (_star != null) _rt.FillGeometry(_star, _brush);
+        _rt.Transform = before;
+    }
+    private const string StarShape = "M12 3L14.65 8.36L20.56 9.22L16.28 13.39L17.29 19.28L12 16.5L6.71 19.28L7.72 13.39L3.44 9.22L9.35 8.36Z";
+    private ID2D1PathGeometry? _star;
+
     private const string MarkTrail = "M238.32 163.85A116 116 0 0 1 96.03 239.51L105.95 204.90A80 80 0 0 0 204.08 152.72ZM57.29 212.26A110 110 0 0 1 32.74 73.00L51.79 84.00A88 88 0 0 0 71.43 195.41Z";
     private const string MarkLit = "M128.00 6.00A122 122 0 0 1 249.33 115.25L193.64 121.10A66 66 0 0 0 128.00 62.00ZM112 84h32v28h28v32h-28v28h-32v-28h-28v-32h28Z";
     private ID2D1PathGeometry? _trail, _lit;
@@ -219,7 +253,7 @@ internal sealed class OverlayPen : IDisposable
         ClearText();
         foreach (var (f, e) in _formats.Values) { e.Dispose(); f.Dispose(); }
         _formats.Clear();
-        _trail?.Dispose(); _lit?.Dispose();
+        _trail?.Dispose(); _lit?.Dispose(); _star?.Dispose();
         _brush.Dispose(); _digits.Dispose(); _fonts?.Dispose();
         foreach (var p in _fontParts) p.Dispose();
         foreach (var m in _fontData) Marshal.FreeHGlobal(m);

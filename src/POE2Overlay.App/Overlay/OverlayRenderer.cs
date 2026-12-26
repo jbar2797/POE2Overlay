@@ -17,7 +17,7 @@ namespace POE2Overlay.App;
 /// the same isometric math the PoE Radar plugin uses. Projection scale/offset are calibratable
 /// at runtime (see <see cref="RadarApp"/>).
 /// </summary>
-public sealed class OverlayRenderer : IDisposable
+public sealed partial class OverlayRenderer : IDisposable
 {
     // Entity colors live per-item in RadarSettings.Styles / the display rules; everything else comes from Skin.
     private static readonly Color4 ColLowHp   = new(0.93f, 0.27f, 0.23f, 0.98f); // HP-bar fill when below 30% (rarity-independent)
@@ -146,6 +146,7 @@ public sealed class OverlayRenderer : IDisposable
                 DrawRuneforge(rt, ctx);
                 DrawRitualRewards(rt, ctx);            // value chips on the ritual tribute-shop tiles (screen-space)
                 if (ctx.Screen != GameScreen.Full) DrawLootTags(rt, ctx);                 // value chips on the game's own loot tags (screen-space)
+                DrawMapItems(ctx);                     // marks and panel of the waystone and tablet guide
                 DrawHoverPrice(rt, ctx);               // price chip beside the hovered item's tooltip (screen-space)
                 DrawCurrencyExchange(rt, ctx);         // next to the exchange window
                 if (!ctx.AtlasOpen && ctx.Temple is null && ctx.Screen == GameScreen.None)   // about the area, not about a screen that covers it

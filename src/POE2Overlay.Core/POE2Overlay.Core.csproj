@@ -18,6 +18,7 @@
     <EmbeddedResource Include="Game\poe2_mod_stats.json" />
     <EmbeddedResource Include="Game\poe2_stat_descriptions.json" />
     <EmbeddedResource Include="Game\poe2_items.json" />
+    <EmbeddedResource Include="Game\map_item_guide.json" />
     <EmbeddedResource Include="Game\expedition2_recipes.json" />
     <EmbeddedResource Include="Game\atlas_maps.json" />
     <EmbeddedResource Include="Game\atlas_content.json" />

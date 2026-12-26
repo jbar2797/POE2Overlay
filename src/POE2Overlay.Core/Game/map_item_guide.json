@@ -1,0 +1,220 @@
+// Which affixes are worth having on a tablet, and what a waystone needs, for each way of farming.
+// This file is the only thing to edit when the meta moves: MapItemGuide.cs reads it, MapItemRater.cs applies it, MapItemGuideTests checks it.
+//
+//   farms     The ways of farming. The best ones come from a guide that was read and tried: they have "recipes", and then a tablet is good only when it completes one.
+//             recipes   kinds = the tablets it is for (or "not" = all but these). must = what it has to have, with its lowest roll (0 = any); the first one is the
+//                       one to craft around. extras = what makes it better, "good" = how many of them it needs, "great" = how many make it one of the best.
+//                       A tablet has two prefixes and two suffixes at most: the affixes every tablet can have are prefixes, nearly all of a mechanic's own are suffixes.
+//                       note = where this one belongs, if it isn't the usual place.
+//             uniques   an affix of a unique tablet the farm is built on.
+//             need      the summed bonuses its waystone must have (several names in one line are added together), great = when it is one of the best,
+//                       affixes = how many it needs.
+//             how       how it is played, in one sentence.
+//             A farm without recipes goes by the tier lists below until its guide has been worked in; "kinds" = the only tablets it wants,
+//             "tablets" = affixes it sees differently.
+//   names     Short names of the affixes in recipes, for "it needs one of these".
+//   uses      A tablet with fewer uses left than this has no buyers.
+//   farmTier  Waystones below this tier are for climbing, not for farming.
+//   tablets   A tier list per kind of tablet, for the kinds no recipe covers. "Any" holds for all of them; a kind's own list wins over it.
+//             S = sells or carries a farm on its own (star), A = what you look for (check), B = fine next to one of those (small check),
+//             none = takes back what "Any" gives. An affix that is in no list is not wanted.
+//   minRoll   Below this roll the affix counts one tier lower.
+//   standOut  With no farm picked, a waystone gets its check only this far above what some farm needs (1.5 = 50% more), or at its "great". Nearly every corrupted
+//             waystone reaches the bare minimum of some farm, and a check on all of them says nothing.
+//   sell      A waystone with one of these has buyers.
+//   danger    Every waystone affix makes the map harder and pays a bonus for it. These are the ones that kill or cripple a character.
+//             deadly   = most players skip or reroll it whatever it pays. The usual ones: what "My build can't run" starts with.
+//             risky    = monsters hit much harder. One is normal, "tooMany" of them on one waystone count as deadly.
+//             nuisance = only a problem for some builds. Does nothing until the player picks it.
+//             mods are ids without their last number: MapPlayerRecoveryRate is MapPlayerRecoveryRate1, 2, 3 and 4.
+//   craft     A waystone has 6 affixes when it is full, and only then opens all three tablet slots. Below "fullFromTier" the 4 of an Orb of Alchemy will do.
+//
+// The ids are the game's own (poe2_items.json has them all, with ranges and texts). A copy of this file saved as config/map_item_guide.json
+// next to the program is used instead of this one. Farms and dangers with a new id also go in the control panel's lists (Web/Panel/settings.js, tested).
+{
+  "game": "1.0",
+  "checked": "2026-12-25",
+
+  "tablets": {
+    "Any": {
+      "S": [ "TowerMapAdditionalModifier" ],
+      "A": [ "TowerMonsterEffectiveness1", "TowerRarePackIncrease1" ],
+      "B": [ "TowerMonsterRarityIncrease1", "TowerDroppedItemRarityIncrease1", "TowerAdditionalExile1" ]
+    },
+    "Irradiated": {
+      "A": [ "TowerMapDroppedMapsIncrease" ]
+    },
+    "Breach": {
+      "S": [ "TowerBreachAdditionalRares" ],
+      "A": [ "TowerBreachRareMonsterPotency", "TowerBreachHivebloodQuantity", "TowerBreachWombgiftQuantity", "TowerDroppedItemRarityIncrease1" ],
+      "B": [ "TowerBreachMonsterQuantity", "TowerRarePackIncrease1", "TowerPackSizeIncrease1" ]
+    },
+    "Ritual": {
+      "S": [ "TowerRitualAdditionalReroll" ],
+      "A": [ "TowerRitualOmenChance", "TowerRitualRerollCostIncrease" ],
+      "B": [ "TowerRitualDeferCostIncrease", "TowerRitualTributeIncrease", "TowerPackSizeIncrease1", "TowerMonsterEffectiveness1", "TowerRarePackIncrease1" ],
+      "none": [ "TowerMonsterRarityIncrease1", "TowerDroppedItemRarityIncrease1" ]
+    },
+    "Delirium": {
+      "A": [ "TowerDeliriumMonsterSplinterIncrease", "TowerDeliriumBossChance", "TowerDeliriumAdditionalShardsChance" ],
+      "B": [ "TowerDeliriumDoodadsIncrease", "TowerPackSizeIncrease1" ]
+    },
+    "Expedition": {
+      "S": [ "TowerExpeditionChanceForVerisiumRemnant" ],
+      // The frozen boss and "Unique Monsters have 1 additional Rare Modifier" belong together: the two make a valuable tablet.
+      "A": [ "TowerExpedition2RunicModPassoverChance", "TowerExpeditionFrozenBosses", "TowerMapAdditionalUniqueMonsterModifier", "TowerExpeditionBuriedStrongboxes" ],
+      "B": [ "TowerExpeditionIncreasedMonsterRarity", "TowerExpeditionLogbookIncrease", "TowerExpeditionRunicMonsters" ]
+    },
+    "Temple": {
+      "S": [ "TowerIncursionTokenChance" ],
+      "A": [ "TowerMapAdditionalUniqueMonsterModifier" ],
+      "B": [ "TowerIncursionBossChance" ]
+    },
+    "Overseer": {
+      "A": [ "TowerMapBossQuantity", "TowerMapBossWaystoneChance", "TowerMapDroppedMapsIncrease" ],
+      "B": [ "TowerMapBossRarity" ]
+    }
+  },
+
+  "minRoll": {
+    "TowerBreachAdditionalRares": 2,
+    "TowerBreachRareMonsterPotency": 10,
+    "TowerBreachHivebloodQuantity": 45,
+    "TowerBreachWombgiftQuantity": 50,
+    "TowerRitualAdditionalReroll": 2,
+    "TowerRitualOmenChance": 50,
+    "TowerDeliriumMonsterSplinterIncrease": 20,
+    "TowerDeliriumBossChance": 20,
+    "TowerDeliriumAdditionalShardsChance": 20,
+    "TowerExpeditionBuriedStrongboxes": 2,
+    "TowerIncursionTokenChance": 8
+  },
+
+  "farms": [
+    // ronarray, "PRINT Divines Farming Abyss", 2026-12-21: https://www.youtube.com/watch?v=V5aldzG2DGE (his trade search is at 5:06, the waystones at 7:09).
+    // Cheap (20 chaos a tablet), and the tablets are the same with or without Delirium. Maps overrun by the Abyss end in the Depths anyway: there he swaps that affix for others.
+    { "id": "abyss", "name": "Abyss Depths",
+      "how": "Run 3 Abyss tablets on Cleansed maps, or in 200% Delirium for the most loot",
+      "need": [ { "of": [ "Monster Effectiveness" ], "min": 20 }, { "of": [ "Monster Rarity" ], "min": 20 } ],
+      "great": [ { "of": [ "Monster Effectiveness" ], "min": 29 }, { "of": [ "Monster Rarity" ], "min": 40 } ],
+      "recipes": [
+        { "kinds": [ "Abyss" ], "must": { "TowerAbyssDepthsChance": 16 },
+          "extras": { "TowerAbyssRareMonsterIncrease": 2, "TowerMonsterEffectiveness1": 0, "TowerMonsterRarityIncrease1": 0, "TowerRarePackIncrease1": 0 }, "good": 2, "great": 3 },
+        { "kinds": [ "Abyss" ], "must": { "TowerAbyssRareMonsterIncrease": 2 }, "note": "Only for maps overrun by the Abyss",
+          "extras": { "TowerMonsterEffectiveness1": 0, "TowerMonsterRarityIncrease1": 0, "TowerRarePackIncrease1": 0 }, "good": 2 }
+      ] },
+    // Maxroll, "Abyss Omen/Currency Farming", 2026-12-19, both variants: https://maxroll.gg/poe2/currency/200-delirium-abyss-farming-strategy
+    // Every tablet of the same kind costs 8% effect (Hilda), so the others must all be different, and the unique one already is an Abyss tablet.
+    { "id": "abyss-delirium", "name": "Abyss in Delirium cities",
+      "how": "Run Unforeseen Consequences with 3 different tablets, none of them Abyss, on City maps with 200% Delirium",
+      "need": [ { "of": [ "Monster Rarity" ], "min": 55 } ],
+      "uniques": [ "UniqueMapAbyssOverrun" ],
+      "recipes": [
+        { "not": [ "Abyss" ], "must": { "TowerMapAdditionalModifier": 0, "TowerRarePackIncrease1": 0 },
+          "extras": { "TowerMonsterEffectiveness1": 0, "TowerMonsterRarityIncrease1": 0, "TowerDroppedItemRarityIncrease1": 0, "TowerPackSizeIncrease1": 0 }, "good": 0, "great": 1 }
+      ] },
+    { "id": "abyss-city", "name": "Abyss in cities",
+      "how": "Run Unforeseen Consequences, an Abyss tablet with Depths and 2 others of different kinds, on City maps",
+      "need": [ { "of": [ "Monster Effectiveness" ], "min": 29 } ],
+      "uniques": [ "UniqueMapAbyssOverrun" ],
+      "recipes": [
+        { "kinds": [ "Abyss" ], "must": { "TowerAbyssDepthsChance": 16 },
+          "extras": { "TowerMonsterEffectiveness1": 0, "TowerMonsterRarityIncrease1": 0, "TowerDroppedItemRarityIncrease1": 0, "TowerRarePackIncrease1": 0, "TowerMapAdditionalModifier": 0 }, "good": 2, "great": 3 },
+        { "not": [ "Abyss" ], "must": { "TowerAdditionalExile1": 0 },
+          "extras": { "TowerMonsterEffectiveness1": 0, "TowerMonsterRarityIncrease1": 0, "TowerDroppedItemRarityIncrease1": 0, "TowerRarePackIncrease1": 0, "TowerMapAdditionalModifier": 0 }, "good": 1, "great": 2 }
+      ] },
+    // Maxroll, "Abyss chest farming": one tablet with four more Abysses and two with rewards twice as likely (together: always).
+    { "id": "abyss-chests", "name": "Abyss chests",
+      "how": "Run one Abyss tablet with four additional Abysses and two with double rewards, on Water maps",
+      "need": [ { "of": [ "Item Rarity" ], "min": 40 } ],
+      "recipes": [
+        { "kinds": [ "Abyss" ], "must": { "TowerAbyss4AdditionalChance": 30 },
+          "extras": { "TowerAbyssAdditionalChance": 0, "TowerAdditionalExile1": 0, "TowerDroppedItemRarityIncrease1": 8, "TowerMonsterEffectiveness1": 10, "TowerMonsterRarityIncrease1": 15 }, "good": 2, "great": 3 },
+        { "kinds": [ "Abyss" ], "must": { "TowerAbyssIncreasedRewards": 0 },
+          "extras": { "TowerAbyssAdditionalChance": 0, "TowerAdditionalExile1": 0, "TowerDroppedItemRarityIncrease1": 8, "TowerMonsterEffectiveness1": 10, "TowerMonsterRarityIncrease1": 15 }, "good": 2, "great": 3 }
+      ] },
+
+    // No recipes yet: these go by the tier lists.
+    { "id": "breach", "name": "Breach rares", "kinds": [ "Breach" ], "need": [ { "of": [ "Item Rarity", "Monster Effectiveness" ], "min": 40 } ],
+      "tablets": { "none": [ "TowerBreachHivebloodQuantity", "TowerBreachWombgiftQuantity" ] } },
+    { "id": "hiveblood", "name": "Hiveblood and Wombgifts", "kinds": [ "Breach" ], "need": [ { "of": [ "Pack Size" ], "min": 20 }, { "of": [ "Monster Effectiveness" ], "min": 20 } ],
+      "tablets": { "A": [ "TowerBreachHivebloodQuantity", "TowerBreachWombgiftQuantity" ], "B": [ "TowerBreachWombgiftLevelChance", "TowerBreachMonsterQuantity", "TowerPackSizeIncrease1" ] } },
+    { "id": "ritual", "name": "Ritual", "kinds": [ "Ritual" ], "need": [ { "of": [ "Pack Size" ], "min": 30 }, { "of": [ "Monster Rarity" ], "min": 20 } ] },
+    { "id": "delirium", "name": "Delirium", "kinds": [ "Delirium" ], "need": [ { "of": [ "Pack Size" ], "min": 30 }, { "of": [ "Monster Rarity" ], "min": 20 } ] },
+    { "id": "expedition", "name": "Expedition", "kinds": [ "Expedition" ], "need": [ { "of": [ "Monster Effectiveness" ], "min": 30 }, { "of": [ "Monster Rarity" ], "min": 20 } ] },
+    { "id": "strongboxes", "name": "Buried strongboxes", "kinds": [ "Expedition" ], "need": [ { "of": [ "Monster Rarity" ], "min": 37 } ],
+      "tablets": { "S": [ "TowerExpeditionBuriedStrongboxes" ], "A": [ "TowerMonsterRarityIncrease1", "TowerExpeditionIncreasedMonsterRarity" ] } },
+    { "id": "tablets", "name": "Tablet farming", "need": [ { "of": [ "Waystone Drop Chance" ], "min": 90 }, { "of": [ "Monster Effectiveness" ], "min": 20 } ],
+      "tablets": { "S": [ "TowerMapDroppedMapsIncrease" ] } },
+    { "id": "bosses", "name": "Citadels and bosses", "kinds": [ "Overseer", "Irradiated" ], "need": [ { "of": [ "Waystone Drop Chance" ], "min": 120 } ],
+      "tablets": { "A": [ "TowerMapDroppedMapsIncrease", "TowerMapBossQuantity", "TowerMapBossWaystoneChance" ] } },
+    { "id": "gold", "name": "Gold", "need": [ { "of": [ "Monster Effectiveness" ], "min": 30 } ],
+      "tablets": { "S": [ "TowerDroppedGoldIncrease1" ] } },
+    { "id": "temple", "name": "Temple", "kinds": [ "Temple" ], "affixes": 6 },
+    { "id": "leveling", "name": "Leveling", "affixes": 6,
+      "tablets": { "S": [ "TowerExperienceGainIncrease1" ], "B": [ "TowerAdditionalShrineChance", "TowerAdditionalShrine1", "TowerPackSizeIncrease1" ] } }
+  ],
+
+  "names": {
+    "TowerAbyssDepthsChance": "Abyssal Depths",
+    "TowerAbyssRareMonsterIncrease": "more rares from Abysses",
+    "TowerAbyss4AdditionalChance": "four additional Abysses",
+    "TowerAbyssIncreasedRewards": "double pit rewards",
+    "TowerAbyssAdditionalChance": "an additional Abyss",
+    "TowerMapAdditionalModifier": "an additional map modifier",
+    "TowerMonsterEffectiveness1": "monster effectiveness",
+    "TowerMonsterRarityIncrease1": "monster rarity",
+    "TowerRarePackIncrease1": "more rare monsters",
+    "TowerDroppedItemRarityIncrease1": "item rarity",
+    "TowerPackSizeIncrease1": "pack size",
+    "TowerAdditionalExile1": "a Rogue Exile"
+  },
+
+  "uses": 10,
+  "farmTier": 15,
+  "standOut": 1.5,
+
+  "sell": [
+    { "of": [ "Waystone Drop Chance" ], "min": 140 },
+    { "of": [ "Monster Effectiveness" ], "min": 40 },
+    { "of": [ "Monster Rarity" ], "min": 100 }
+  ],
+
+  "danger": [
+    { "id": "max-res", "name": "Lower maximum resistances", "level": "deadly", "mods": [ "MapPlayerMaximumResists" ] },
+    { "id": "recovery", "name": "Less recovery", "level": "deadly", "mods": [ "MapPlayerRecoveryRate" ] },
+    { "id": "penetration", "name": "Monsters penetrate resistances", "level": "deadly", "mods": [ "MapMonstersElementalPenetration" ] },
+    { "id": "temporal", "name": "Temporal Chains", "level": "deadly", "mods": [ "MapPlayerTemporalChains" ] },
+    { "id": "no-damage", "name": "No damage for 3 of every 10 seconds", "level": "deadly", "mods": [ "MapAbyssDamageRotation" ] },
+
+    { "id": "weakness", "name": "Elemental Weakness", "level": "risky", "mods": [ "MapPlayerElementalWeakness" ] },
+    { "id": "crit", "name": "Monster critical hits", "level": "risky", "mods": [ "MapMonsterCritIncrease" ] },
+    { "id": "speed", "name": "Faster monsters", "level": "risky", "mods": [ "MapMonsterSpeedIncrease" ] },
+    { "id": "damage", "name": "More monster damage", "level": "risky", "mods": [ "MapMonsterDamageIncrease" ] },
+    { "id": "chaos", "name": "Extra chaos damage", "level": "risky", "mods": [ "MapMonsterDamageAsChaos" ] },
+    { "id": "fire", "name": "Extra fire damage", "level": "risky", "mods": [ "MapMonsterDamageAsFire" ] },
+    { "id": "cold", "name": "Extra cold damage", "level": "risky", "mods": [ "MapMonsterDamageAsCold" ] },
+    { "id": "lightning", "name": "Extra lightning damage", "level": "risky", "mods": [ "MapMonsterDamageAsLightning" ] },
+    { "id": "marked", "name": "Marked for Death", "level": "risky", "mods": [ "MapAbyssMarkedForDeath" ] },
+    { "id": "soul-eater", "name": "Soul-eating rares", "level": "risky", "mods": [ "MapAbyssRareMonstersSoulEater" ] },
+
+    { "id": "burning", "name": "Ignited ground", "level": "nuisance", "mods": [ "MapSpreadBurningGround" ] },
+    { "id": "shocked", "name": "Shocked ground", "level": "nuisance", "mods": [ "MapSpreadShockedGround" ] },
+    { "id": "chilled", "name": "Chilled ground", "level": "nuisance", "mods": [ "MapSpreadChilledGround" ] },
+    { "id": "mana-ground", "name": "Mana siphoning ground", "level": "nuisance", "mods": [ "MapAbyssModManaSiphonGround" ] },
+    { "id": "slower-skills", "name": "Slower with each skill used", "level": "nuisance", "mods": [ "MapAbyssActionSpeed" ] },
+    { "id": "vines", "name": "Grasping Vines", "level": "nuisance", "mods": [ "MapAbyssVines" ] },
+    { "id": "enfeeble", "name": "Enfeeble", "level": "nuisance", "mods": [ "MapPlayerEnfeeble" ] },
+    { "id": "cooldown", "name": "Slower cooldowns", "level": "nuisance", "mods": [ "MapPlayerCooldownRecovery" ] },
+    { "id": "flasks", "name": "Fewer flask charges", "level": "nuisance", "mods": [ "MapPlayerFlaskChargeGain" ] },
+    { "id": "poison", "name": "Poison", "level": "nuisance", "mods": [ "MapMonsterPoisoning" ] },
+    { "id": "bleeding", "name": "Bleeding", "level": "nuisance", "mods": [ "MapMonsterBleeding" ] },
+    { "id": "armour-break", "name": "Armour break", "level": "nuisance", "mods": [ "MapMonsterArmourBreak" ] },
+    { "id": "stun", "name": "Stun buildup", "level": "nuisance", "mods": [ "MapMonsterStunBuildup" ] },
+    { "id": "monster-res", "name": "Monster elemental resistances", "level": "nuisance", "mods": [ "MapMonsterElementalResistances" ] },
+    { "id": "curse-effect", "name": "Weaker curses on monsters", "level": "nuisance", "mods": [ "MapMonstersCurseEffectOnSelf" ] }
+  ],
+  "tooMany": 3,
+
+  "craft": { "fullFromTier": 11 }
+}

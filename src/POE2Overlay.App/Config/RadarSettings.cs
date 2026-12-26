@@ -273,6 +273,8 @@ public sealed class RadarSettings
 
     // ── Hover price: chip beside the game's item tooltip (inventory/stash/vendor); stacks show per-unit + total. ──
     public HoverPriceSettings HoverPrice { get; set; } = new();
+    /// <summary>Which waystones and tablets are worth using or selling, and which of their affixes (MapItemRater).</summary>
+    public MapItemSettings MapItems { get; set; } = new();
     /// <summary>Price check of the item under the mouse, and the menu of saved searches (Tools/ToolsHub.cs).</summary>
     public PriceCheckSettings PriceCheck { get; set; } = new();
     public RegexMenuSettings RegexMenu { get; set; } = new();
@@ -763,6 +765,18 @@ public sealed class RegexMenuSettings
 {
     public bool Enabled { get; set; } = true;
     public int Hotkey { get; set; } = 0x75;                  // F6; 0 = off
+}
+
+/// <summary>Guide for waystones and tablets in the stash and the inventory. The lists it goes by are in <c>map_item_guide.json</c>.</summary>
+public sealed class MapItemSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool MarkTooltip { get; set; } = true;  // a mark on each wanted and each dangerous affix, on the game's own tooltip
+    public bool ShowPanel { get; set; } = true;    // the verdict on the selected one, next to its tooltip (with its affixes when the tooltip can't be marked)
+    public bool ShowBadges { get; set; } = true;   // a mark on each good, promising or dangerous one
+    public string Farm { get; set; } = "";         // a farm's id in the guide; "" = tell what each one is good for
+    public List<string> Avoid { get; set; } = [.. MapItemGuide.BuiltIn.UsualDangers];      // what this build can't run on a waystone, ids of the guide's dangers
+    public int TabletAffixes { get; set; } = MapItemRater.FullTablet;                       // 2, and one more for each of two Atlas passives
 }
 
 /// <summary>Hover price chip: while you hover an item in ANY item UI (inventory / stash / vendor / reward),

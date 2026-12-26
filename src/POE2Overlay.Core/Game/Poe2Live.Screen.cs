@@ -27,8 +27,21 @@ public sealed partial class Poe2Live
     }
 
     /// <summary>The centre of what the controller has selected, in window pixels: the game draws a frame the size of the slot over it, one of the
-    /// last children of the root, with nothing inside. ✓ live 2026-12-24 (inventory, stash, vendor). This is the controller's mouse cursor.</summary>
+    /// last children of the root, with nothing inside. ✓ live 2026-12-24 (inventory, stash, vendor). This is the controller's mouse cursor.
+    /// The game hides the frame for an instant several times a second (1 of 20 looks, for up to 30 ms; ✓ live 2026-12-25),
+    /// so a frame that is gone counts as still there for a moment: without that, all that hangs on it flickers.</summary>
     public bool TryControllerFocus(nint inGameState, float winW, float winH, out float x, out float y)
+    {
+        var now = Environment.TickCount64;
+        if (FindControllerFocus(inGameState, winW, winH, out x, out y)) { _focus = (x, y, now); return true; }
+        if (now - _focus.At > FocusGapMs || !_ui.Resolve(inGameState).Controller) return false;
+        (x, y) = (_focus.X, _focus.Y);
+        return true;
+    }
+    private const int FocusGapMs = 150;
+    private (float X, float Y, long At) _focus = (0f, 0f, long.MinValue / 2);
+
+    private bool FindControllerFocus(nint inGameState, float winW, float winH, out float x, out float y)
     {
         x = y = 0f;
         var ui = _ui.Resolve(inGameState);

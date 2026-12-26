@@ -56,6 +56,9 @@ public sealed class ItemTables
         return false;
     }
 
+    /// <summary>Whether a modifier can be on this base.</summary>
+    public bool CanRoll(Mod m, Base b) => Fits(m, b.Tags.ToHashSet());
+
     /// <summary>The tier the game shows: 1 + how many stronger modifiers of the same family this base can roll.
     /// Checked on 2026-12-24 against the trade site: 11,174 of 11,174.</summary>
     public int Tier(Mod m, Base b) { var tags = b.Tags.ToHashSet(); return 1 + _families[m.Family].Count(o => o.Level > m.Level && Fits(o, tags)); }
@@ -99,6 +102,7 @@ public static partial class ItemText
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     // A stat without a line in the game's text comes back from the translator as "some_stat_id (12)".
+    [GeneratedRegex(@"^(Monsters have )?\d+% more (Waystones found in Area|Pack size|Rarity of Items found in this Area|Effectiveness)$")] private static partial Regex Summed();
     [GeneratedRegex(@"^([A-Za-z0-9_+%]+) \((-?[\d.,-]*)\)$")] private static partial Regex Raw();
     [GeneratedRegex(@"[+-]?\d+(?:\.\d+)?")] private static partial Regex Number();
     [GeneratedRegex(@"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")] private static partial Regex Range();
@@ -160,6 +164,14 @@ public static partial class ItemText
         return o.ToString().TrimEnd('\n');
     }
 
+    /// <summary>One modifier on its own: its text as on the item, without the ranges, and what it adds to the numbers a waystone sums.</summary>
+    public static (IReadOnlyList<string> Lines, IReadOnlyDictionary<string, int> Bonuses) Describe(ItemModFact m)
+    {
+        var t = ItemTables.Shared; var bonuses = new Dictionary<string, int>();
+        var (lines, _) = Lines(m, t.Mods.GetValueOrDefault(m.Id) ?? t.Mods.GetValueOrDefault(m.Id.TrimEnd('_')), bonuses, []);
+        return (lines, bonuses);
+    }
+
     private static IEnumerable<string> Quality(ItemFacts f) => f.Quality > 0 ? [$"Quality: +{f.Quality}% (augmented)"] : [];
 
     /// <summary>The lines of a modifier, plain and with the roll's range next to each number that can vary: "+118(100-119) to maximum Life".</summary>
@@ -172,9 +184,8 @@ public static partial class ItemText
         if (known != null && ItemTables.Shared.Texts.TryGetValue(m.Id, out var text) && lines.Any(l => Raw().IsMatch(l)))
         {
             Lines(m, null, map, [], lines);      // the waystone numbers among them still count
-            // Its last lines repeat what a waystone already sums in its properties ("15% more Waystones found in Area"), one per such stat.
-            var summed = ItemModTranslator.Shared.StatIdsFor(m.Id)?.Count(x => x.EndsWith("_final_from_map", StringComparison.Ordinal)) ?? 0;
-            foreach (var l in Fill(text, known, m.Values).Split('\n').SkipLast(summed)) { shown.Add(l); plain.Add(Range().Replace(l, "")); }
+            // Some lines repeat what a waystone already sums in its properties ("15% more Waystones found in Area").
+            foreach (var l in Fill(text, known, m.Values).Split('\n').Where(l => !Summed().IsMatch(l))) { shown.Add(l); plain.Add(Range().Replace(l, "")); }
             return (plain, shown);
         }
         for (var i = 0; i < lines.Count; i++)
@@ -201,6 +212,7 @@ public static partial class ItemText
         return Range().Replace(text, r =>
         {
             double a = double.Parse(r.Groups[1].Value, Inv), b = double.Parse(r.Groups[2].Value, Inv);
+            if (Math.Abs(a) > Math.Abs(b)) (a, b) = (b, a);      // some are written backwards: "(30-20)% reduced"
             for (var i = next; i < known.Ranges.Length && i < values.Count; i++)
             {
                 double min = known.Ranges[i].Min, max = known.Ranges[i].Max; if (min == max) continue;

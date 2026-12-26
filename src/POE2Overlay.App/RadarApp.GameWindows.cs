@@ -361,40 +361,30 @@ public sealed partial class RadarApp
     /// <summary>Hover price: resolve the item under the cursor in any item UI (inventory/stash/vendor),
     /// price it (uniques by art — works on unidentified ones — everything else by base name), and publish a
     /// <see cref="HoverPriceSpec"/> the render thread anchors beside the game tooltip. Ignores the ground
-    /// value floors/toggles (hovering is explicit intent). Stacks carry per-unit + total. Throttled + gated
-    /// to PoE2 foreground; publishes null when nothing priceable is hovered. World thread.</summary>
-    private void UpdateHoverPrice(nint inGameState)
+    /// value floors/toggles (hovering is explicit intent). Stacks carry per-unit + total. Works on the slots
+    /// of <see cref="UpdateItemSlots"/>; publishes null when nothing priceable is hovered. World thread.</summary>
+    private void UpdateHoverPrice()
     {
         var cfg = _settings.HoverPrice;
         if (!cfg.Enabled || !_priceBook.IsLoaded)
         {
             if (_hoverPrice != null) _hoverPrice = null;
-            if (_hoveredItem != null) _hoveredItem = null;
             return;
         }
-        var now = DateTime.UtcNow;
-        if (now < _nextHoverScanUtc) return;
-        _nextHoverScanUtc = now.AddMilliseconds(HoverScanThrottleMs);
-
-        // Cursor in overlay-client pixels (same space as TryUiElementRect); only while PoE2 is foreground.
-        if (GetForegroundWindow() != _gameHwnd || !OverlayNative.GetCursorPos(out var pt)) { _hoverPrice = null; _hoveredItem = null; return; }
-        var (cx, cy) = ScreenToClientPoint(pt);
-        if (_live.TryControllerFocus(inGameState, _window.Width, _window.Height, out var fx, out var fy)) (cx, cy) = ((int)fx, (int)fy);   // the slot the controller has selected
-        else if (_controllerMode) { _hoverPrice = null; _hoveredItem = null; return; }
-        var hov = _live.ReadHoveredItem(inGameState, _window.Width, _window.Height, cx, cy);
-        _hoveredItem = hov is { } on ? new HoveredSlot(new Box(on.BoxX, on.BoxY, on.BoxW, on.BoxH)) : null;
-        if (hov is not { } h) { _hoverPrice = null; return; }
+        if (!_slotsNew) return;
+        if (_slotUnderCursor is not { } slot) { _hoverPrice = null; return; }
+        var h = _live.Identify(slot);
 
         // Ritual tribute shop: each priced tile already carries its own value chip (UpdateRitualRewards ran
         // earlier this tick), so hovering one would show the same value twice. Suppress the hover chip only
-        // for the hovered item that sits on a chipped tile (cursor or hovered slot centre inside its rect).
+        // for the hovered item that sits on a chipped tile.
         if (cfg.SuppressOnRitualTiles && _ritualRender is { Open: true } rit)
         {
             float hx = h.BoxX + h.BoxW * 0.5f, hy = h.BoxY + h.BoxH * 0.5f;
             foreach (var t in rit.Labels)
             {
                 bool In(float px, float py) => px >= t.X && px <= t.X + t.W && py >= t.Y && py <= t.Y + t.H;
-                if (In(cx, cy) || In(hx, hy)) { _hoverPrice = null; return; }
+                if (In(hx, hy)) { _hoverPrice = null; return; }
             }
         }
 

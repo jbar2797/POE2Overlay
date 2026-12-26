@@ -87,6 +87,10 @@ public static class FeatureToggles
         new("groundItems.showRitual", "Ritual tribute values", "Prices", s => s.GroundItems.ShowRitual, (s, v) => s.GroundItems.ShowRitual = v),
         new("hoverPrice.enabled", "Hover price chip", "Prices", s => s.HoverPrice.Enabled, (s, v) => s.HoverPrice.Enabled = v),
         new("hoverPrice.suppressOnRitualTiles", "Hide hover chip on Ritual tiles", "Prices", s => s.HoverPrice.SuppressOnRitualTiles, (s, v) => s.HoverPrice.SuppressOnRitualTiles = v),
+        new("mapItems.enabled", "Waystone and tablet guide", "Prices", s => s.MapItems.Enabled, (s, v) => s.MapItems.Enabled = v, "Which waystones and tablets are worth using, finishing or selling"),
+        new("mapItems.showPanel", "Waystone and tablet panel", "Prices", s => s.MapItems.ShowPanel, (s, v) => s.MapItems.ShowPanel = v, "What the selected one is good for and which orb is next, next to its tooltip"),
+        new("mapItems.markTooltip", "Marks on waystone and tablet tooltips", "Prices", s => s.MapItems.MarkTooltip, (s, v) => s.MapItems.MarkTooltip = v, "Green for what is worth having, red for what is dangerous"),
+        new("mapItems.showBadges", "Waystone and tablet marks", "Prices", s => s.MapItems.ShowBadges, (s, v) => s.MapItems.ShowBadges = v, "A mark on each good, promising or dangerous one in the stash and inventory"),
         new("currencyExchange.enabled", "Currency Exchange panel", "Prices", s => s.CurrencyExchange.Enabled, (s, v) => s.CurrencyExchange.Enabled = v),
         new("currencyExchange.collapsed", "Currency Exchange panel collapsed", "Prices", s => s.CurrencyExchange.Collapsed, (s, v) => s.CurrencyExchange.Collapsed = v),
 

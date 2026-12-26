@@ -29,6 +29,8 @@ Stop running into dead ends. Stop leaving currency on the floor. POE2Overlay sit
 
 🔍 **Price check in one key.** Hover an item, press **F2**, get the going rate.
 
+🧾 **Know which waystones and tablets to run, finish or sell.** Dangerous affixes are marked red right on the tooltip, and it tells you which orb to use next.
+
 🧭 **Plan your Atlas.** Find the maps you want, get the shortest route there, and spot the hideouts with the best rewards.
 
 🎯 **Make the right call.** Step-by-step help with the Temple, Ritual rewards and Expedition explosives.

@@ -26,6 +26,51 @@ Everything here can be turned on, off or changed in the control panel (**F3**).
 - **Player hideouts:** choose the rewards you want, and the hideouts that have them are marked.
 - **F10** over a map shows its details and sets the start or end of a route.
 
+## Waystones and tablets
+
+Open your stash or inventory. The ones worth a look have a mark in their corner:
+
+- **Star:** other players may pay for it. Check its price (F2) before you use it.
+- **Check:** finished and good to use.
+- **Plus:** not finished, but worth finishing.
+- **Red mark:** good totals, but it has something your build can't run.
+
+Select one to read why, and which orb to use next.
+
+**Waystones.** Every affix makes the map harder and pays a bonus for it, so no affix is good in itself. What counts is the totals: Monster Effectiveness, Monster Rarity, Item Rarity, Pack Size and Waystone Drop Chance. A total that is high enough is marked green, a dangerous affix red.
+
+**Dangerous affixes.** The guide starts with the ones most players skip: lower maximum resistances, less recovery, monsters that penetrate resistances, Temporal Chains, and dealing no damage for 3 of every 10 seconds. Three or more affixes that make monsters hit harder count as dangerous together. Every build is different, so change the list under *What my build can't run*.
+
+**Tablets** are judged by what they are for. A tablet is only good when it does a job in a way of farming, and the guide names it: "Good for Abyss Depths". If it falls short, it tells you why: "only 15 on Abyssal Depths, needs 16". A tablet that was already used is never marked for selling.
+
+**Abyss** has four ways of farming, taken from guides by good players:
+
+| What I farm | Tablets | Waystone |
+| --- | --- | --- |
+| Abyss Depths | 3 Abyss tablets, each with a 16% or higher chance for Abyssal Depths and 2 of these: more rares from Abysses, monster effectiveness, monster rarity, more rare monsters | Monster Effectiveness 20, Monster Rarity 20 |
+| Abyss in Delirium cities | The unique tablet Unforeseen Consequences and 3 tablets of different kinds, none of them Abyss, each with an additional map modifier and more rare monsters | Monster Rarity 55 |
+| Abyss in cities | Unforeseen Consequences, 1 Abyss tablet with Abyssal Depths, and 2 of other kinds with a Rogue Exile | Monster Effectiveness 29 |
+| Abyss chests | 1 Abyss tablet with four additional Abysses and 2 with double pit rewards | Item Rarity 40 |
+
+Abyss Depths is the cheapest to start with. It comes from [this video](https://www.youtube.com/watch?v=V5aldzG2DGE); the two city ones come from [this guide](https://maxroll.gg/poe2/currency/200-delirium-abyss-farming-strategy). The other kinds of tablets still go by a simple list of good affixes.
+
+**Which orb is next:**
+
+| You have | Use |
+| --- | --- |
+| A normal waystone | Orb of Alchemy, then Exalted Orbs |
+| A normal tablet | Orb of Transmutation, then Orb of Augmentation |
+| A magic one with affixes worth keeping | Regal Orb, then Exalted Orbs |
+| Any other magic one | Orb of Alchemy: it replaces all its affixes |
+| A good rare one with room left | Exalted Orbs, one at a time |
+| A good rare waystone with one dangerous affix | Chaos Orb, but it swaps one at random |
+
+A waystone is finished with 6 affixes, which also opens all three tablet slots. Below tier 11 the guide is happy with 4. A tablet holds 2, and one more for each of the Atlas passives *Environment of the Exceptional* and *Divine Power*: tell the guide how many yours can have.
+
+**What I farm** (control panel, *Atlas*, *Waystones and tablets*) judges everything for one thing, like Abyss Depths or Ritual. Pick yours for the clearest answers. With *Everything*, a tablet is measured against every way of farming, and only a waystone well above what one of them needs gets a check. Farming starts at tier 15: anything lower is for climbing.
+
+The lists follow what players looked for in December 2026, and prices change. To use your own, save a copy of [this file](../src/POE2Overlay.Core/Game/map_item_guide.json) as `map_item_guide.json` in the `config` folder next to the app and edit it. Changes work right away; if it has a mistake, the built-in one is used and the log says why.
+
 ## Guides
 
 - **Temple:** which card to place next, and where.

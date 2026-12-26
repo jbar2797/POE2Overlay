@@ -62,9 +62,32 @@ export const PAGES = [
   { id: 'landmarks', title: 'Landmark names', icon: 'pin', group: 1, lead: 'The name shown on each fixed point of the map: boss, exit, reward.', keywords: 'landmark import export rename' },
   {
     id: 'atlas', title: 'Atlas', icon: 'atlas', group: 2, lead: 'What to highlight and where to draw routes on the Atlas.',
-    tabs: [['maps', 'Maps'], ['appearance', 'Appearance'], ['colors', 'Color groups'], ['hideouts', 'Hideouts']],
-    keywords: 'citadel tower boss highlight arrow route color group',
+    tabs: [['maps', 'Maps'], ['items', 'Waystones and tablets'], ['appearance', 'Appearance'], ['colors', 'Color groups'], ['hideouts', 'Hideouts']],
+    keywords: 'citadel tower boss highlight arrow route color group waystone tablet affix',
     sections: [
+      { tab: 'items', title: 'Waystone and tablet guide', help: 'In the stash and the inventory. Star: may be worth money, check its price first. Check: ready and good. Plus: worth finishing with orbs. Red mark: good totals, but dangerous.', rows: [
+        { path: 'mapItems.enabled', name: 'Waystone and tablet guide', help: 'Tells which ones to use, finish, sell or leave.' },
+        // The ids are the farms of map_item_guide.json; a test compares the two lists.
+        { path: 'mapItems.farm', kind: 'select', name: 'What I farm', help: 'Judges every waystone and tablet for it, and says what is missing. "Abyss Depths" is the one with 3 Abyss tablets.',
+          options: [['', 'Everything'], ['abyss', 'Abyss Depths'], ['abyss-delirium', 'Abyss in Delirium cities'], ['abyss-city', 'Abyss in cities'], ['abyss-chests', 'Abyss chests'], ['breach', 'Breach rares'], ['hiveblood', 'Hiveblood and Wombgifts'], ['ritual', 'Ritual'], ['delirium', 'Delirium'],
+            ['expedition', 'Expedition'], ['strongboxes', 'Buried strongboxes'], ['tablets', 'Tablet farming'], ['bosses', 'Citadels and bosses'], ['gold', 'Gold'], ['temple', 'Temple'], ['leveling', 'Leveling']] },
+        // The ids are the dangers of map_item_guide.json; a test compares the two lists.
+        { path: 'mapItems.avoid', kind: 'chips', name: "What my build can't run", help: 'A waystone with one of these is marked red and not recommended. It starts with the ones most players skip. With none picked, nothing counts as dangerous.',
+          options: [['max-res', 'Lower maximum resistances'], ['recovery', 'Less recovery'], ['penetration', 'Monsters penetrate resistances'],
+            ['temporal', 'Temporal Chains'], ['no-damage', 'No damage for 3 of every 10 seconds'], ['weakness', 'Elemental Weakness'],
+            ['crit', 'Monster critical hits'], ['speed', 'Faster monsters'], ['damage', 'More monster damage'], ['chaos', 'Extra chaos damage'],
+            ['fire', 'Extra fire damage'], ['cold', 'Extra cold damage'], ['lightning', 'Extra lightning damage'], ['marked', 'Marked for Death'],
+            ['soul-eater', 'Soul-eating rares'], ['burning', 'Ignited ground'], ['shocked', 'Shocked ground'], ['chilled', 'Chilled ground'],
+            ['mana-ground', 'Mana siphoning ground'], ['slower-skills', 'Slower with each skill used'], ['vines', 'Grasping Vines'], ['enfeeble', 'Enfeeble'],
+            ['cooldown', 'Slower cooldowns'], ['flasks', 'Fewer flask charges'], ['poison', 'Poison'], ['bleeding', 'Bleeding'],
+            ['armour-break', 'Armour break'], ['stun', 'Stun buildup'], ['monster-res', 'Monster elemental resistances'],
+            ['curse-effect', 'Weaker curses on monsters']] },
+        { path: 'mapItems.tabletAffixes', kind: 'select', cast: Number, name: 'Affixes my tablets can have', help: 'Two Atlas passives add one each: Environment of the Exceptional and Divine Power.',
+          options: [[2, '2 (neither passive)'], [3, '3 (one of them)'], [4, '4 (both)']] },
+        { path: 'mapItems.markTooltip', name: 'Marks on the tooltip', help: 'Green or gold on what is worth having, red on what is dangerous. A faint check only helps a little.' },
+        { path: 'mapItems.showPanel', name: 'Verdict next to the tooltip', help: 'What it is good for or missing, and which orb to use next.' },
+        { path: 'mapItems.showBadges', name: 'Marks on the items', help: 'In the corner of each one worth a look.' },
+      ] },
       { tab: 'appearance', title: 'Routes', rows: [
         { path: 'atlasShowRoute', name: 'Draw routes', help: 'The F10 route and the automatic ones.' },
         { path: 'atlasAutoRoute', name: 'Automatic routes', help: 'Draws a route to every map marked with Route.' },

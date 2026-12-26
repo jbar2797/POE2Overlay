@@ -631,6 +631,7 @@ public sealed class ApiServer : IDisposable
         groundItems = _settings.GroundItems, // ground-item value overlay (enabled / highlight threshold / league)
         priceCheck = _settings.PriceCheck, regexMenu = _settings.RegexMenu, marketScout = _settings.MarketScout,
         hoverPrice = _settings.HoverPrice, // hover-tooltip price chip (enabled / highlight threshold)
+        mapItems = _settings.MapItems, // waystone and tablet guide
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
         expeditionPlanner = _settings.ExpeditionPlanner, // Grand Expedition route planner (range/radius/extra %)
         currencyExchange = _settings.CurrencyExchange, // currency-exchange order-book depth panel (enabled / max rows)
@@ -835,6 +836,9 @@ public sealed class ApiServer : IDisposable
                     break;
                 case "hoverPrice" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseHoverPrice(p.Value, out var hp)) { _settings.HoverPrice = hp; applied.Add(p.Name); }
+                    break;
+                case "mapItems" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParse<MapItemSettings>(p.Value) is { } mi) { mi.Farm = (mi.Farm ?? "").Trim(); mi.Avoid = (mi.Avoid ?? []).Distinct().Take(100).ToList(); mi.TabletAffixes = Math.Clamp(mi.TabletAffixes, 2, 4); _settings.MapItems = mi; applied.Add(p.Name); }
                     break;
                 case "monoliths" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseMonoliths(p.Value, out var mono)) { _settings.Monoliths = mono; applied.Add(p.Name); }

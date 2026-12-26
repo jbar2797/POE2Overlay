@@ -252,6 +252,12 @@ if (HasFlag(args, "--play-watch"))
 if (HasFlag(args, "--controller-ui"))
     return POE2Overlay.Research.ControllerUi.Run(process, reader);
 
+if (HasFlag(args, "--tooltip-hunt"))
+    return POE2Overlay.Research.TooltipHunt.Run(process, reader, TryGetIntArg(args, "--seconds") ?? 30);
+
+if (HasFlag(args, "--map-items"))
+    return POE2Overlay.Research.MapItems.Run(process, reader, TryGetStrArg(args, "--farm"), TryGetStrArg(args, "--guide"), HasFlag(args, "--carried"), HasFlag(args, "--raw"));
+
 if (HasFlag(args, "--ritual-shop"))
     return RunRitualShop(process, reader);
 

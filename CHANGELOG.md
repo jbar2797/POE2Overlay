@@ -2,6 +2,20 @@
 
 What changed in each version, newest first. Downloads are on the [Releases](https://github.com/jbar2797/POE2Overlay/releases) page. Versions up to 0.26.0 were released by [Polatto/POE2Radar](https://github.com/Polatto/POE2Radar/releases), the project this one continues from.
 
+## Unreleased
+
+### Added
+
+- **Waystone and tablet guide.** Every waystone and tablet in your stash and inventory gets a mark: a star may be worth money, a check is ready and good, a plus is worth finishing, and a red mark warns that it is dangerous. It works with a mouse and with a controller.
+- Select one to read what it is good for and what it is missing. On the game's own tooltip, green and gold show what is worth having and red shows a dangerous affix.
+- It tells you which orb to use next: a Regal Orb when a magic one has affixes worth keeping, an Orb of Alchemy when a fresh start is better, Exalted Orbs to fill it up. Nothing is recommended before it is finished.
+- Tablets are judged by what they are for. The four ways to farm Abyss come from tested guides, and each tablet says which one it is good for or what it is missing.
+- Choose what you farm, and what your build can't run, under *Atlas*, *Waystones and tablets* in the control panel.
+
+### Fixed
+
+- Price check: some waystone and tablet affixes were missing their text or their number.
+
 ## 0.31.1 (2026-12-25)
 
 ### Fixed
