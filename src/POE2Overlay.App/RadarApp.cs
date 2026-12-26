@@ -964,6 +964,7 @@ public sealed partial class RadarApp : IDisposable
         POE2Overlay.Core.Game.Vector3? playerWorld = null;   // live player feet (incl. Z) for the world-ground route anchor
         var map = default(Poe2Live.MapUi);
         var screen = GameScreen.None;
+        Poe2Live.Vitals? life = null;
         // Atlas routes/markers re-read per frame (positions from node elements) so they track pan at full FPS.
         NumVec2? atlasStart = null, atlasEnd = null, atlasCurrent = null;
         List<NumVec2>? atlasRoute = null;
@@ -995,7 +996,7 @@ public sealed partial class RadarApp : IDisposable
             // pointer changes (i.e. once per session), not every render frame.
             if (localPlayer != _charNameFor) { _charNameFor = localPlayer; _charName = _liveRender.PlayerName(localPlayer); Diagnostics.RadarLog.AddCharacterName(_charName); }
             _cameraMatrix = Off(Reading.Camera) || Off(Reading.Position) ? null : _liveRender.CameraMatrix(inGameState);
-            ReadVitals(localPlayer);
+            life = ReadVitals(localPlayer);
 
             // Refresh each HP-bar mob's live position + HP from the world tick's spec (which captured the
             // mob's Render/Life component addresses) using the RENDER reader — so bars track moving mobs
@@ -1127,6 +1128,7 @@ public sealed partial class RadarApp : IDisposable
             }
         }
         else { if (_hpFrame.Count > 0) _hpFrame.Clear(); if (_itemFrame.Count > 0) _itemFrame.Clear(); if (_lootTagFrame.Count > 0) _lootTagFrame.Clear(); if (_atlasMarkFrame.Count > 0) _atlasMarkFrame.Clear(); _hoverFrame = null; }
+        TickFlask(inGame, inGameState, areaInstance, localPlayer, life);
 
         // Zone-load guard: the world snapshot lags the live chain by up to one world pass, so right after a
         // zone change its entities/terrain/route still belong to the PREVIOUS area. Only draw them once the
@@ -1150,7 +1152,8 @@ public sealed partial class RadarApp : IDisposable
             snap.Entities, snap.Landmarks, _hpPct, _manaPct, _esPct,
             snap.AreaCode, _charName, snap.CharLevel, _worldMs, _renderMs, mr.Markers, _fps,
             ex.Open, ex.Summary, ex.Offered, ex.Wanted, ex.HaveQty, ex.FillNote,
-            _expPlanRender is { View: { } epState } eprState && eprState.AreaHash == snap.AreaHash ? epState : null);
+            _expPlanRender is { View: { } epState } eprState && eprState.AreaHash == snap.AreaHash ? epState : null,
+            FlaskStatus);
 
         var realActive = _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd;
         // "Always show" draws the overlay even when PoE2 isn't focused (for dashboard calibration).
@@ -1404,6 +1407,7 @@ public sealed partial class RadarApp : IDisposable
             _controllerMode = controller;
             Console.WriteLine($"\n[ui] the game switched to {(controller ? "controller" : "mouse and keyboard")} mode");
         }
+        _steps.Run("Flask key", UpdateFlaskKey);
 
         // Resolve + price unique ground drops (art basename → name + ex value) for the loot overlay.
         _steps.Run("Price list", _priceBook.RefreshIfDue);
@@ -1500,10 +1504,12 @@ public sealed partial class RadarApp : IDisposable
         Console.WriteLine($"[area] {areaName} ({areaCode}), level {areaLevel}{before}");
     }
 
-    /// <summary>Life, mana and Energy Shield for the API and the panel; an unreadable tick keeps the last values.</summary>
-    private void ReadVitals(nint localPlayer)
+    /// <summary>Life, mana and Energy Shield for the API and the panel; an unreadable tick keeps the last values and returns null.</summary>
+    private Poe2Live.Vitals? ReadVitals(nint localPlayer)
     {
-        if (_liveRender.PlayerVitals(localPlayer) is { } v) { _hpPct = v.HpPct; _manaPct = v.ManaPct; _esPct = v.EsPct; }
+        if (_liveRender.PlayerVitals(localPlayer) is not { } v) return null;
+        _hpPct = v.HpPct; _manaPct = v.ManaPct; _esPct = v.EsPct;
+        return v;
     }
 
     private static bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;

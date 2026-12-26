@@ -15,6 +15,13 @@ export function hpBars() {
       h('span', { role: 'cell' }, color(b.color, `Border color: ${b.rarity}`)))));
 }
 
+/** What the automatic life flask is doing right now. */
+export function flask() {
+  const p = h('p', { class: 'status-line', role: 'status' });
+  live(() => { const t = store.state?.flask || 'Off'; if (p.textContent !== t) p.textContent = t; p.dataset.on = /^(Ready|Life is low)/.test(t) ? 'yes' : t === 'Off' ? 'off' : ''; });
+  return p;
+}
+
 /** Where the prices come from and whether they have loaded. */
 export function prices() {
   const chaos = d => d.exPerChaos > 0 && d.exPerChaos !== 1 ? ` or ${(d.exPerDivine / d.exPerChaos).toLocaleString('en-US', { maximumFractionDigits: 1 })} chaos` : '';   // 1 = no rate yet

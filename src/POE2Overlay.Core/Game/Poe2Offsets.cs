@@ -363,6 +363,7 @@ public static class Poe2
         public const int InvArrayStride = 0x18;        // ✓ sizeof(InventoryArrayStruct)
         public const int InvArrayId     = 0x00;        // ✓ int InventoryName index
         public const int InvArrayPtr    = 0x08;        // ✓ → InventoryStruct
+        public const int FlaskInventory = 12;          // ✓ InvArrayId of the belt: life flask, mana flask, then the charms
     }
 
     /// <summary>InventoryStruct — one grid inventory. ✓ validated live 2026-06-16. TotalBoxes (X,Y) at
@@ -385,6 +386,12 @@ public static class Poe2
         public const int SlotEndX   = 0x10; // ✓ int
         public const int SlotEndY   = 0x14; // ✓ int
     }
+
+    /// <summary>Charges component of a flask or charm. ✓ live 2026-12-25 on a life and a mana flask (75 of 75, 10 for each use).</summary>
+    public static class ChargesComponent { public const int Kind = 0x10; public const int Current = 0x18; public const int KindMax = 0x10; public const int KindPerUse = 0x18; }
+
+    /// <summary>Buffs component: what is on an entity now. Vector of pointers; +0x08 of each → its BuffDefinitions row → UTF-16 id. ✓ live 2026-12-25 (11 on the player).</summary>
+    public static class BuffsComponent { public const int Effects = 0x160; public const int EffectRow = 0x08; }
 
     /// <summary>Sockets component (on socketable items) — socketed runes/soul-cores/gems as item-entity
     /// pointers. ⚠ one observation 2026-06-16 (--itemdump on a rare body armour with 2 Lesser Life Runes):

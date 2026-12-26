@@ -232,6 +232,16 @@ export const PAGES = [
       { title: 'Place and test', tab: 'alerts', custom: 'scout', help: 'The box starts on the left of the game, under the buffs.', rows: [] },
     ],
   },
+  {
+    id: 'flask', title: 'Life flask', icon: 'flask', group: 2, lead: 'Presses your life flask key for you when your life is low.', keywords: 'auto flask life health heal potion automatic',
+    sections: [
+      { title: 'Automatic life flask', custom: 'flask', help: 'This is the only feature that presses a key in the game. Automating key presses can get your account banned. It is off until you turn it on.', rows: [
+        { path: 'autoFlask.enabled', name: 'Press the life flask for me', help: 'Set a key here to turn it on and off while you play. It only works with the game in front, and it finds your key in the options of the game.' },
+        { path: 'autoFlask.lifeBelow', ...num(5, 95, 5, '%'), name: 'Drink when life is under', help: 'In danger it does not wait for this: when life is running out, or when another hit like the last one could kill you, it drinks earlier, and again while the flask is still healing you.' },
+        { path: 'autoFlask.withController', name: 'Also with a controller (experiment)', help: 'Not confirmed to work yet, so do not count on it. The game shows its keyboard screens for a moment each time, and the key is pressed again there. Try it somewhere safe first.' },
+      ] },
+    ],
+  },
   { id: 'regex', title: 'Regex', icon: 'search', group: 2, lead: 'Stash and vendor searches. Star the ones you want in the game: F6 opens the menu, you pick one and paste it with Ctrl+F, Ctrl+V.', keywords: 'regex search stash vendor maps waystone tablet relic' },
   { id: 'hotkeys', title: 'Hotkeys', icon: 'keys', group: 3, lead: 'A key to turn each feature on and off in the game.', keywords: 'shortcut hotkey key bind' },
   { id: 'diagnostics', title: 'Diagnostics', icon: 'diag', group: 3, lead: 'Record a problem and send it to the developers.', keywords: 'log bug error zip snapshot version update' },
@@ -261,4 +271,4 @@ export const ROWS = [
 ];
 export const rowOf = path => ROWS.find(r => r.path === path);
 /** Page that receives a feature the panel doesn't know yet, by its FeatureToggles group. */
-export const GROUP_PAGE = { Overlay: 'map', Radar: 'map', Map: 'map', Monsters: 'monsters', Prices: 'prices', Expeditions: 'expedition', Atlas: 'atlas', Hideouts: 'atlas', Temple: 'temple' };
+export const GROUP_PAGE = { Overlay: 'map', Radar: 'map', Map: 'map', Monsters: 'monsters', Prices: 'prices', Expeditions: 'expedition', Atlas: 'atlas', Hideouts: 'atlas', Temple: 'temple', Flask: 'flask' };

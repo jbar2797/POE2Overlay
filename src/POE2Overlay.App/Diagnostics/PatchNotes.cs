@@ -17,7 +17,7 @@ internal static class PatchNotes
         [Reading.Position] = new("Your position", "The map and everything on it is off."),
         [Reading.Camera] = new("Camera", "Health bars, prices on the ground and lines on the ground are off."),
         [Reading.Map] = new("Map window", "Nothing is drawn on the game's map."),
-        [Reading.Life] = new("Life", "Health bars are off."),
+        [Reading.Life] = new("Life", "Health bars and the automatic life flask are off."),
         [Reading.Side] = new("Friend or foe", "Your allies are shown as enemies."),
         [Reading.Monsters] = new("Living monsters", "Things that are not enemies may have a dot."),
         [Reading.Rarity] = new("Monster rarity", "Rare monsters and bosses may look like normal ones."),
